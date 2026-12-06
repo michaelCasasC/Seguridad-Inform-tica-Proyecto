@@ -14,7 +14,7 @@ Proyecto académico para detectar señales de ARP spoofing y DNS spoofing en el 
 Usen la clase `Alerta` de `sensor/alerta.py`; no creen otra estructura JSON. Sus campos son `id`, `timestamp`, `tipo`, `ip_victima`, `mac_atacante`, `riesgo` (entero de 0 a 100) y `detalle`. Los tipos acordados son `ARP_SPOOFING` y `DNS_SPOOFING`. El `id` de `Alerta` se reinicia al iniciar el programa; en SQLite conviene usar una clave interna autogenerada para cada fila y guardar el `id` de alerta en otra columna, para evitar choques entre ejecuciones y conservar el historial.
 
 - Ambos detectores reciben paquetes mediante `procesar(paquete)` y aceptan `callback_alerta` en su constructor (el detector ARP también necesita la IP del gateway).
-- El callback común de Noelia se llama `manejar_alerta(alerta)` y recibe el objeto `Alerta`; puede llamar `alerta.to_dict()` para guardar el registro.
+- Importen el callback con `from mitigacion.motor import manejar_alerta` y pásenlo como `callback_alerta` a ambos detectores. Recibe un objeto `Alerta` y devuelve el ID interno del registro en SQLite.
 - `sensor/captura.py` expone `iniciar_captura(interfaz, callback_arp, callback_dns)`.
 - Ejecuten los comandos desde la raíz del proyecto para que las rutas de módulos y la base de datos resuelvan igual.
 
@@ -39,6 +39,16 @@ pip install -r requirements.txt
 ```
 
 La captura de paquetes y algunas acciones defensivas del prototipo requieren permisos especiales. Configuren primero la interfaz, las IP y la MAC reales del laboratorio; no ejecuten acciones que cambien la red fuera de las máquinas virtuales privadas del proyecto. Durante desarrollo, mantengan la mitigación automática desactivada hasta comprobar los valores y el comportamiento en el laboratorio.
+
+### Configuración de la mitigación
+
+`manejar_alerta(alerta)` registra todas las alertas en SQLite. En la VM Linux, `MITM_MITIGACION_AUTOMATICA=1` habilita las acciones para alertas `ARP_SPOOFING` con riesgo de 70 o más. Configuren `MITM_INTERFAZ` con la interfaz de la VM víctima, `MITM_IP_GATEWAY` con la IPv4 del gateway y `MITM_MAC_GATEWAY` con su MAC legítima. El proceso necesita permisos para ejecutar `ip neigh` e `iptables` en la VM.
+
+La alerta queda marcada como mitigada cuando se fija la entrada ARP del gateway y se verifica o agrega la regla de entrada para la MAC reportada. Si falla una acción, el motor registra el error y conserva la alerta pendiente. Las alertas DNS se guardan para revisión.
+
+### Dashboard local
+
+Ejecuten `python -m dashboard.app` desde la raíz del proyecto con el entorno virtual activo y abran [el panel local](http://127.0.0.1:5000/). El panel consulta las últimas 100 alertas de la misma base SQLite cada dos segundos.
 
 ## Estructura esperada
 

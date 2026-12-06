@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 venv/
 .env
+/mitigacion/alertas.db
+/mitigacion/alertas.db-*

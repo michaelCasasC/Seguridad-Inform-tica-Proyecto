@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel de alertas MITM</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 14px "Segoe UI", sans-serif;
+      color: #20252a;
+      background: #f5f5f3;
+      --linea: #e5e5e1;
+      --texto-secundario: #5f656a;
+      --arp: #315d83;
+      --dns: #277962;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body, h1, h2, p, dl, dd { margin: 0; }
+    main {
+      width: min(1320px, calc(100% - 40px));
+      margin: 24px auto;
+      border: 1px solid #dcded9;
+      background: #fff;
+    }
+    h1 { font-size: 1.25rem; font-weight: 650; }
+    h2 { font-size: .95rem; font-weight: 650; }
+    .nota { color: var(--texto-secundario); font-size: .86rem; }
+    .encabezado {
+      min-height: 54px;
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      border-bottom: 1px solid var(--linea);
+    }
+    #conexion { font-size: .86rem; color: var(--texto-secundario); }
+    #conexion[data-estado="activo"]::before, .estado-mitigada::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin: 0 6px 1px 0;
+      border-radius: 50%;
+      background: var(--dns);
+    }
+    #conexion[data-estado="error"] { color: #963330; }
+    .resumen { display: grid; grid-template-columns: repeat(4, 1fr); padding: 12px 0; border-bottom: 1px solid var(--linea); }
+    .resumen div { padding: 2px 18px; }
+    .resumen div + div { border-left: 1px solid var(--linea); }
+    .resumen dt { color: var(--texto-secundario); font-size: .86rem; }
+    .resumen dd { margin-top: 2px; font-size: 1.5rem; font-weight: 650; font-variant-numeric: tabular-nums; }
+    .graficos { display: grid; grid-template-columns: minmax(210px, 1fr) minmax(0, 2.35fr); border-bottom: 1px solid var(--linea); }
+    .grafico { min-width: 0; padding: 13px 18px 10px; }
+    .grafico + .grafico { border-left: 1px solid var(--linea); }
+    .titulo-grafico { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+    .tipos { display: grid; grid-template-columns: minmax(92px, auto) 1fr; align-items: center; gap: 12px 16px; margin-top: 16px; }
+    .tipo-info { display: contents; font-size: .86rem; }
+    .tipo-info > span { color: #374149; }
+    .tipo-info strong { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .medidor { grid-column: 1 / -1; height: 4px; margin-top: -7px; background: #edeeeb; }
+    .medidor span { display: block; height: 100%; width: 0; }
+    #barra-arp { background: var(--arp); }
+    #barra-dns { background: var(--dns); }
+    .leyenda { display: flex; gap: 13px; color: var(--texto-secundario); font-size: .8rem; }
+    .leyenda span { display: inline-flex; align-items: center; gap: 5px; }
+    .muestra { display: inline-block; width: 14px; border-top: 2px solid var(--arp); }
+    .muestra-dns { border-top: 2px dashed var(--dns); }
+    #actividad { margin-top: 8px; }
+    #grafico-actividad { display: block; width: 100%; height: 146px; }
+    #grafico-actividad[hidden] { display: none; }
+    .solo-lector { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .encabezado-registro { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding: 0 18px; min-height: 42px; }
+    .filtros { display: flex; align-items: stretch; border: 0; padding: 0; margin: 0; }
+    .filtros label { cursor: pointer; color: var(--texto-secundario); padding: 11px 10px 9px; border-bottom: 2px solid transparent; line-height: 20px; font-size: .86rem; }
+    .filtros label:has(input:checked) { color: #244a69; border-color: var(--arp); font-weight: 650; }
+    .filtros label:has(input:focus-visible), .tabla:focus-visible { outline: 2px solid var(--arp); outline-offset: -2px; }
+    .filtros:disabled label { cursor: default; color: var(--texto-secundario); border-color: transparent; }
+    .tabla { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; font-size: .85rem; white-space: nowrap; }
+    th, td { padding: 7px 12px; border-top: 1px solid var(--linea); }
+    th:first-child, td:first-child { padding-left: 18px; }
+    th { color: #4d545a; font-size: .81rem; font-weight: 650; background: #f4f4f1; }
+    tbody tr:nth-child(even) { background: #fafaf8; }
+    tbody tr:hover { background: #f2f6f8; }
+    .codigo { font-family: ui-monospace, Consolas, monospace; font-size: .82rem; }
+    .numero { text-align: right; font-variant-numeric: tabular-nums; }
+    .riesgo-alto { color: #963330; font-weight: 650; }
+    .estado-pendiente { color: var(--texto-secundario); }
+    .estado-mitigada { color: #216552; }
+    .vacio { padding: 17px 18px; color: var(--texto-secundario); white-space: normal; }
+    .pie { padding: 9px 18px; border-top: 1px solid var(--linea); }
+    @media (max-width: 680px) {
+      main { width: calc(100% - 20px); margin-block: 10px; }
+      .resumen { grid-template-columns: repeat(2, 1fr); padding: 0; }
+      .resumen div { padding: 9px 12px; }
+      .resumen div:nth-child(3) { border-left: 0; }
+      .resumen div:nth-child(n+3) { border-top: 1px solid var(--linea); }
+      .graficos { grid-template-columns: 1fr; }
+      .grafico + .grafico { border-left: 0; border-top: 1px solid var(--linea); }
+      .encabezado-registro h2 { padding-top: 8px; }
+    }
+  </style>
+</head>
+<body data-alertas-url="{{ url_for('api_alertas') }}">
+  <main>
+    <header class="encabezado">
+      <h1>Alertas MITM</h1>
+      <p id="conexion" role="status">Conectando…</p>
+    </header>
+
+    <dl class="resumen" aria-label="Resumen de alertas recientes">
+      <div><dt>Alertas recientes</dt><dd id="total">—</dd></div>
+      <div><dt>Riesgo alto</dt><dd id="alto">—</dd></div>
+      <div><dt>Mitigadas</dt><dd id="mitigadas">—</dd></div>
+      <div><dt>Pendientes</dt><dd id="pendientes">—</dd></div>
+    </dl>
+
+    <div class="graficos">
+      <section class="grafico" aria-labelledby="titulo-tipos">
+        <div class="titulo-grafico"><h2 id="titulo-tipos">Alertas por tipo</h2></div>
+        <div class="tipos">
+          <p class="tipo-info"><span>ARP spoofing</span><strong id="cantidad-arp">—</strong></p>
+          <div class="medidor" aria-hidden="true"><span id="barra-arp"></span></div>
+          <p class="tipo-info"><span>DNS spoofing</span><strong id="cantidad-dns">—</strong></p>
+          <div class="medidor" aria-hidden="true"><span id="barra-dns"></span></div>
+        </div>
+      </section>
+      <section class="grafico" aria-labelledby="titulo-actividad">
+        <div class="titulo-grafico">
+          <h2 id="titulo-actividad">Actividad reciente</h2>
+          <div class="leyenda">
+            <span><i class="muestra" aria-hidden="true"></i>ARP</span>
+            <span><i class="muestra muestra-dns" aria-hidden="true"></i>DNS</span>
+          </div>
+        </div>
+        <div id="actividad">
+          <p id="estado-actividad" class="nota">Cargando actividad…</p>
+          <canvas id="grafico-actividad" aria-hidden="true" hidden></canvas>
+          <ol id="datos-actividad" class="solo-lector"></ol>
+        </div>
+      </section>
+    </div>
+
+    <section aria-labelledby="titulo-registro">
+      <div class="encabezado-registro">
+        <h2 id="titulo-registro">Registro de alertas</h2>
+        <fieldset id="filtros" class="filtros">
+          <legend class="solo-lector">Filtrar por tipo</legend>
+          <label><input class="solo-lector" type="radio" name="tipo" value="" checked>Todas</label>
+          <label><input class="solo-lector" type="radio" name="tipo" value="ARP_SPOOFING">ARP</label>
+          <label><input class="solo-lector" type="radio" name="tipo" value="DNS_SPOOFING">DNS</label>
+        </fieldset>
+      </div>
+      <div class="tabla" role="region" aria-labelledby="titulo-registro" tabindex="0">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Registro</th><th scope="col">Fecha y hora</th><th scope="col">Tipo</th>
+              <th scope="col">IP víctima</th><th scope="col">MAC reportada</th>
+              <th scope="col" class="numero">Riesgo / 100</th><th scope="col">Mitigación</th>
+            </tr>
+          </thead>
+          <tbody id="alertas"><tr><td class="vacio" colspan="7">Cargando alertas…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="pie nota">Últimas 100 alertas · actualización cada 2 s</p>
+    </section>
+  </main>
+  <script>
+    const porId = id => document.getElementById(id);
+    const cuerpo = porId('alertas');
+    const conexion = porId('conexion');
+    const filtros = porId('filtros');
+    const lienzo = porId('grafico-actividad');
+    const tipos = { ARP_SPOOFING: 'arp', DNS_SPOOFING: 'dns' };
+    const formatoHora = new Intl.DateTimeFormat('es', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const formatoFecha = new Intl.DateTimeFormat('es', { day: '2-digit', month: '2-digit' });
+    let ultimaVersion;
+    let alertas = [];
+    let actividad = [];
+    new ResizeObserver(dibujarActividad).observe(lienzo);
+
+    function mostrarActividad(muestra) {
+      const eventos = muestra
+        .map(alerta => ({ tiempo: Date.parse(alerta.timestamp), tipo: tipos[alerta.tipo] }))
+        .filter(evento => Number.isFinite(evento.tiempo) && evento.tipo);
+      if (!eventos.length) {
+        actividad = [];
+        lienzo.hidden = true;
+        porId('datos-actividad').replaceChildren();
+        porId('estado-actividad').textContent = 'Sin actividad registrada.';
+        porId('estado-actividad').hidden = false;
+        return;
+      }
+
+      const tiempos = eventos.map(evento => evento.tiempo);
+      const minuto = 60_000;
+      const inicio = Math.floor(Math.min(...tiempos) / minuto) * minuto;
+      const intervalos = 8;
+      const paso = Math.max(minuto, Math.ceil((Math.max(...tiempos) - inicio + 1) / (intervalos * minuto)) * minuto);
+      actividad = Array.from({ length: intervalos }, (_, indice) => ({ tiempo: inicio + indice * paso, arp: 0, dns: 0 }));
+      for (const evento of eventos) {
+        const indice = Math.floor((evento.tiempo - inicio) / paso);
+        actividad[indice][evento.tipo]++;
+      }
+      const datos = actividad.map(bloque => {
+        const intervalo = document.createElement('li');
+        intervalo.textContent = formatoFecha.format(bloque.tiempo) + ' ' + formatoHora.format(bloque.tiempo)
+          + ' · ARP ' + bloque.arp + ' · DNS ' + bloque.dns;
+        return intervalo;
+      });
+      porId('datos-actividad').replaceChildren(...datos);
+      porId('estado-actividad').hidden = true;
+      lienzo.hidden = false;
+      dibujarActividad();
+    }
+
+    function dibujarActividad() {
+      if (actividad.length === 0 || lienzo.clientWidth === 0) return;
+      const ancho = lienzo.clientWidth;
+      const alto = lienzo.clientHeight;
+      const escala = window.devicePixelRatio || 1;
+      lienzo.width = ancho * escala;
+      lienzo.height = alto * escala;
+      const ctx = lienzo.getContext('2d');
+      ctx.scale(escala, escala);
+      ctx.font = '11px "Segoe UI", sans-serif';
+      const izquierda = 28;
+      const arriba = 10;
+      const base = alto - 22;
+      const tramoX = (ancho - izquierda - 22) / (actividad.length - 1);
+      const nivel = Math.max(1, Math.ceil(Math.max(...actividad.map(bloque => Math.max(bloque.arp, bloque.dns))) / 4));
+      const y = valor => base - (base - arriba) * valor / (4 * nivel);
+      ctx.strokeStyle = '#e5e5e1';
+      ctx.fillStyle = '#5f656a';
+      ctx.textAlign = 'right';
+      for (let i = 0; i <= 4; i++) {
+        const altura = Math.round(y(i * nivel)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(izquierda, altura);
+        ctx.lineTo(ancho - 10, altura);
+        ctx.stroke();
+        ctx.fillText(i * nivel, izquierda - 7, altura + 4);
+      }
+      ctx.textAlign = 'center';
+      const multidia = formatoFecha.format(actividad[0].tiempo) !== formatoFecha.format(actividad.at(-1).tiempo);
+      const formato = multidia ? formatoFecha : formatoHora;
+      actividad.forEach((bloque, i) => {
+        if (ancho >= 430 || i % 2 === 0 || i === actividad.length - 1) {
+          ctx.fillText(formato.format(bloque.tiempo), izquierda + i * tramoX, alto - 5);
+        }
+      });
+      for (const tipo of ['arp', 'dns']) {
+        ctx.strokeStyle = getComputedStyle(lienzo).getPropertyValue('--' + tipo).trim();
+        ctx.lineWidth = 2;
+        ctx.setLineDash(tipo === 'dns' ? [5, 3] : []);
+        ctx.beginPath();
+        actividad.forEach((bloque, i) => {
+          const x = izquierda + i * tramoX;
+          if (i === 0) ctx.moveTo(x, y(bloque[tipo]));
+          else ctx.lineTo(x, y(bloque[tipo]));
+        });
+        ctx.stroke();
+      }
+    }
+
+    function mostrarResumen() {
+      const mitigadas = alertas.filter(alerta => alerta.mitigada).length;
+      porId('total').textContent = alertas.length;
+      porId('alto').textContent = alertas.filter(alerta => alerta.riesgo >= 70).length;
+      porId('mitigadas').textContent = mitigadas;
+      porId('pendientes').textContent = alertas.length - mitigadas;
+      for (const [nombre, tipo] of Object.entries(tipos)) {
+        const cantidad = alertas.filter(alerta => alerta.tipo === nombre).length;
+        porId('cantidad-' + tipo).textContent = cantidad;
+        porId('barra-' + tipo).style.width = (alertas.length ? cantidad * 100 / alertas.length : 0) + '%';
+      }
+      mostrarActividad(alertas);
+    }
+
+    function mostrarTabla() {
+      const filtro = filtros.querySelector('input:checked').value;
+      const visibles = filtro ? alertas.filter(alerta => alerta.tipo === filtro) : alertas;
+      const filas = visibles.map(alerta => {
+        const fila = document.createElement('tr');
+        const celdas = [
+          [alerta.id, 'codigo'], [alerta.timestamp.replace('T', ' '), 'codigo'],
+          [alerta.tipo.replace('_SPOOFING', ' spoofing'), ''],
+          [alerta.ip_victima, 'codigo'], [alerta.mac_atacante, 'codigo'],
+          [alerta.riesgo, alerta.riesgo >= 70 ? 'numero riesgo-alto' : 'numero'],
+          alerta.mitigada ? ['Mitigada', 'estado-mitigada'] : ['Pendiente', 'estado-pendiente'],
+        ];
+        for (const [texto, clase] of celdas) {
+          const celda = fila.insertCell();
+          celda.className = clase;
+          celda.textContent = texto;
+        }
+        return fila;
+      });
+      if (filas.length) cuerpo.replaceChildren(...filas);
+      else mostrarMensaje(filtro ? 'No hay alertas de este tipo.' : 'Todavía no hay alertas registradas.');
+    }
+
+    function mostrarMensaje(texto) {
+      const fila = document.createElement('tr');
+      const celda = fila.insertCell();
+      celda.colSpan = 7;
+      celda.className = 'vacio';
+      celda.textContent = texto;
+      cuerpo.replaceChildren(fila);
+    }
+
+    function mostrarConexion(estado, texto) {
+      if (conexion.dataset.estado !== estado) {
+        conexion.dataset.estado = estado;
+        conexion.textContent = texto;
+      }
+    }
+
+    async function actualizar() {
+      try {
+        const respuesta = await fetch(document.body.dataset.alertasUrl, { cache: 'no-store' });
+        if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
+        const version = await respuesta.text();
+        if (version !== ultimaVersion) {
+          alertas = JSON.parse(version);
+          mostrarResumen();
+          mostrarTabla();
+          ultimaVersion = version;
+        }
+        mostrarConexion('activo', 'En vivo');
+      } catch {
+        mostrarConexion('error', 'Sin conexión · reintentando');
+        if (ultimaVersion === undefined) {
+          mostrarMensaje('No se pudieron consultar las alertas.');
+          porId('estado-actividad').textContent = 'Actividad no disponible.';
+        }
+      } finally {
+        setTimeout(actualizar, 2000);
+      }
+    }
+
+    if (location.protocol === 'file:') {
+      mostrarConexion('error', 'Servidor Flask requerido');
+      mostrarMensaje('Inicia el servidor con python -m dashboard.app y abre http://127.0.0.1:5000/.');
+      porId('estado-actividad').textContent = 'La actividad se consulta desde el servidor.';
+      filtros.disabled = true;
+    } else {
+      filtros.addEventListener('change', () => {
+        if (ultimaVersion !== undefined) mostrarTabla();
+      });
+      actualizar();
+    }
+  </script>
+</body>
+</html>
