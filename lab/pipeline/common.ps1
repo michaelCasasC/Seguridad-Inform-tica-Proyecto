@@ -23,7 +23,9 @@ $script:Packages = @{
         'tcpdump',
         'bind9-dnsutils',
         'python3',
-        'python3-scapy'
+        'python3-scapy',
+        'dsniff',
+        'bettercap'
     )
 }
 

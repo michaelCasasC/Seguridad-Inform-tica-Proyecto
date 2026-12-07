@@ -45,7 +45,7 @@ function Main {
             Test-LocalDns
         }
 
-        Write-Log '[07/07] Snapshot pending' 'WARN'
+        Invoke-Stage 7 7 'Snapshot' { Save-LabSnapshots }
 
         Write-Host "`n  INFRASTRUCTURE DEPLOYED" -ForegroundColor Green
         Write-Log 'Security testing disabled' 'WARN'

@@ -3,6 +3,6 @@ set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
-apt-get install -y iproute2 iputils-ping tcpdump bind9-dnsutils python3 python3-scapy
+apt-get install -y iproute2 iputils-ping tcpdump bind9-dnsutils python3 python3-scapy dsniff bettercap
 
 echo "[OK] Kali dependencies installed"
