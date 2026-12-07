@@ -74,15 +74,26 @@ sudo nft list table inet mitm_isolation
 "@
 
         Invoke-Retry "Isolation $machine" {
-            Invoke-Native vagrant @(
-                'ssh', $machine, '-c', $command
-            )
+            if (Test-LabIsolation -Machine $machine -Interface $nic) {
+                Write-Log "$machine isolation already configured" 'SKIP'
+                return
+            }
+
+            Write-Log "Applying isolation: $machine"
+
+            try {
+                $result = Invoke-LabSsh -Machine $machine -Command $command
+                Write-Host $result
+            }
+            catch {
+                Write-Log "Checking isolation after SSH failure: $_" 'WARN'
+            }
+
+            if (!(Test-LabIsolation -Machine $machine -Interface $nic)) {
+                throw "Isolation validation failed: $machine"
+            }
+
+            Write-Log "$machine isolation configured" 'PASS'
         }
-
-        Invoke-Native vagrant @(
-            'ssh', $machine, '-c', 'true'
-        )
-
-        Write-Log "$machine isolation configured" 'PASS'
     }
 }

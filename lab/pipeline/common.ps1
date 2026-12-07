@@ -110,3 +110,95 @@ function Invoke-Retry {
     }
 }
 
+
+
+    function Invoke-LabSsh {
+        param(
+            [string]$Machine,
+            [string]$Command,
+            [int]$TimeoutSeconds = 90
+        )
+
+        $info = [System.Diagnostics.ProcessStartInfo]::new()
+        $info.FileName = (Get-Command vagrant.exe -ErrorAction Stop).Source
+        $info.WorkingDirectory = (Get-Location).Path
+        $info.UseShellExecute = $false
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        $info.CreateNoWindow = $true
+
+        $arguments = @(
+            'ssh', $Machine, '-c',
+            ($Command -replace "`r`n", "`n"),
+            '--', '-T',
+            '-o', 'ConnectTimeout=10',
+            '-o', 'ServerAliveInterval=5',
+            '-o', 'ServerAliveCountMax=2',
+            '-o', 'BatchMode=yes'
+        )
+
+        foreach ($argument in $arguments) {
+            $info.ArgumentList.Add($argument)
+        }
+
+        $process = [System.Diagnostics.Process]::new()
+        $process.StartInfo = $info
+
+        try {
+            [void]$process.Start()
+
+            $stdout = $process.StandardOutput.ReadToEndAsync()
+            $stderr = $process.StandardError.ReadToEndAsync()
+
+            if (!$process.WaitForExit($TimeoutSeconds * 1000)) {
+                $process.Kill($true)
+                throw "SSH timeout: $Machine"
+            }
+
+            $tasks = [System.Threading.Tasks.Task[]]@($stdout, $stderr)
+
+            if (![System.Threading.Tasks.Task]::WaitAll($tasks, 5000)) {
+                throw "SSH output timeout: $Machine"
+            }
+
+            if ($process.ExitCode -ne 0) {
+                throw "SSH failed: $Machine - $($stderr.Result)"
+            }
+
+            return $stdout.Result.Trim()
+        }
+        finally {
+            $process.Dispose()
+        }
+    }
+
+    function Test-LabIsolation {
+        param(
+            [string]$Machine,
+            [string]$Interface
+        )
+
+        $command = 'if systemctl is-active --quiet mitm-isolation.service && systemctl is-enabled --quiet mitm-isolation.service; then sudo -n nft -s list table inet mitm_isolation || echo PENDING; else echo PENDING; fi'
+
+        $actual = Invoke-LabSsh -Machine $Machine -Command $command
+
+        $expected = @"
+table inet mitm_isolation {
+    chain output {
+        type filter hook output priority filter; policy accept;
+        oifname "$Interface" meta nfproto ipv4 tcp sport 22 ct state established accept
+        oifname "$Interface" meta nfproto ipv4 udp sport 68 udp dport 67 accept
+        oifname "$Interface" counter drop
+    }
+    chain forward {
+        type filter hook forward priority filter; policy drop;
+    }
+}
+"@
+
+        $actual = $actual -replace 'counter packets \d+ bytes \d+', 'counter'
+
+        return (($actual -replace '\s+', '') -eq
+                ($expected -replace '\s+', ''))
+    }
+
