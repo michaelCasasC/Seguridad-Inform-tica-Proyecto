@@ -72,3 +72,59 @@ Trabajen en ramas separadas: `michael-sensor`, `jefferson-dns` (incluye su docum
 
 Jefferson documenta el laboratorio privado en `lab/README.md`. Lisseth usa la plantilla CSV para registrar los escenarios y repeticiones indicados en sus instrucciones. Las pruebas con tráfico de ataque y cualquier cambio de firewall o tabla ARP se hacen únicamente en ese laboratorio aislado. El comando final para iniciar todos los módulos se documentará aquí cuando estén integrados.
 
+
+## Infraestructura como Código
+
+> Entorno virtualizado, automatizado y reproducible mediante Vagrant y VirtualBox.
+
+### <img src="https://cdn.jsdelivr.net/npm/lucide-static@latest/icons/layers.svg" width="18"> Arquitectura
+
+- Vagrant para la gestión de máquinas virtuales.
+- VirtualBox como hipervisor.
+- YAML para la configuración centralizada.
+- Bash para el aprovisionamiento automatizado.
+- Git para el versionamiento de infraestructura.
+
+### <img src="https://cdn.jsdelivr.net/npm/lucide-static@latest/icons/zap.svg" width="18"> Automatización
+
+Vagrant automatiza la importación de imágenes, creación de máquinas
+virtuales, asignación de recursos, configuración de red, conexiones SSH
+e instalación de dependencias.
+
+El laboratorio opera en modo **Headless**, sin necesidad de utilizar
+la interfaz gráfica de VirtualBox.
+
+### <img src="https://cdn.jsdelivr.net/npm/lucide-static@latest/icons/terminal.svg" width="18"> Despliegue
+
+```bash
+vagrant up
+vagrant status
+```
+
+### <img src="https://cdn.jsdelivr.net/npm/lucide-static@latest/icons/server.svg" width="18"> Acceso
+
+```bash
+vagrant ssh gateway
+vagrant ssh victim
+vagrant ssh attacker
+```
+
+### <img src="https://cdn.jsdelivr.net/npm/lucide-static@latest/icons/settings.svg" width="18"> Administración
+
+```bash
+vagrant validate
+vagrant provision
+vagrant reload
+vagrant halt
+vagrant destroy
+```
+
+### <img src="https://cdn.jsdelivr.net/npm/lucide-static@latest/icons/shield.svg" width="18"> Principios
+
+- Infraestructura versionada.
+- Entornos reproducibles.
+- Aprovisionamiento automatizado.
+- Administración mediante CLI.
+- Red experimental privada.
+- Independencia de la interfaz gráfica.
+
