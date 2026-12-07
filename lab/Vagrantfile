@@ -1,0 +1,39 @@
+require "yaml"
+
+settings = YAML.load_file(
+  File.join(__dir__, "config", "network.yaml")
+)
+
+Vagrant.configure("2") do |config|
+  config.vm.box_check_update = false
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
+  settings["machines"].each do |name, machine|
+    config.vm.define name do |vm|
+      vm.vm.hostname = name
+
+      if name == "attacker"
+        vm.vm.box = "kalilinux/rolling"
+        vm.vm.box_version = "2026.2.0"
+      else
+        vm.vm.box = "ubuntu/jammy64"
+        vm.vm.box_version = "20241002.0.0"
+      end
+
+      vm.vm.network "private_network",
+        ip: machine["ip"],
+        netmask: settings["network"]["netmask"],
+        virtualbox__intnet: settings["network"]["name"]
+
+      vm.vm.provider "virtualbox" do |vb|
+        vb.name = "mitm-lab-#{name}"
+        vb.memory = machine["memory"]
+        vb.cpus = machine["cpus"]
+        vb.gui = false
+      end
+
+      vm.vm.provision "shell",
+        path: "provisioning/#{name}.sh"
+    end
+  end
+end

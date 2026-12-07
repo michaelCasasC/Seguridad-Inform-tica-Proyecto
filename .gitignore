@@ -5,3 +5,19 @@ venv/
 .env
 /mitigacion/alertas.db
 /mitigacion/alertas.db-*
+
+# Vagrant / VirtualBox
+/lab/.vagrant/
+*.box
+*.iso
+*.vdi
+*.vmdk
+*.vhd
+*.vbox
+*.vbox-prev
+*.sav
+*.ova
+*.ovf
+
+# Pytest
+.pytest_cache/

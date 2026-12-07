@@ -1,0 +1,20 @@
+network:
+  name: mitm-lab
+  subnet: 192.168.56.0/24
+  netmask: 255.255.255.0
+
+machines:
+  gateway:
+    ip: 192.168.56.1
+    memory: 512
+    cpus: 1
+
+  victim:
+    ip: 192.168.56.10
+    memory: 1024
+    cpus: 1
+
+  attacker:
+    ip: 192.168.56.20
+    memory: 2048
+    cpus: 2
