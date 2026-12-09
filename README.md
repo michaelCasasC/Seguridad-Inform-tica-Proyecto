@@ -40,6 +40,23 @@ pip install -r requirements.txt
 
 La captura de paquetes y algunas acciones defensivas del prototipo requieren permisos especiales. Configuren primero la interfaz, las IP y la MAC reales del laboratorio; no ejecuten acciones que cambien la red fuera de las máquinas virtuales privadas del proyecto. Durante desarrollo, mantengan la mitigación automática desactivada hasta comprobar los valores y el comportamiento en el laboratorio.
 
+### Iniciar detección en la víctima
+
+Desde el host, consulten la MAC legítima de la interfaz interna del gateway:
+
+```powershell
+cd lab
+vagrant ssh gateway -c "cat /sys/class/net/enp0s8/address"
+```
+
+Copien ese valor y, desde la raíz del proyecto dentro de la VM víctima, inicien:
+
+```bash
+sudo .venv/bin/python main.py --interfaz enp0s8 --ip-gateway 192.168.56.1 --mac-gateway "aa:bb:cc:dd:ee:ff"
+```
+
+Reemplacen la MAC de ejemplo por la que devolvió el comando de Vagrant. La MAC conocida permite que el detector identifique una suplantación desde que comienza la captura. Sin ella, el detector aprende las asociaciones al observar tráfico; además, una respuesta ARP no solicitada que anuncie al gateway se considera sospechosa. El sensor escucha en la interfaz de la red interna (`enp0s8` en el laboratorio documentado).
+
 ### Configuración de la mitigación
 
 `manejar_alerta(alerta)` registra todas las alertas en SQLite. En la VM Linux, `MITM_MITIGACION_AUTOMATICA=1` habilita las acciones para alertas `ARP_SPOOFING` con riesgo de 70 o más. Configuren `MITM_INTERFAZ` con la interfaz de la VM víctima, `MITM_IP_GATEWAY` con la IPv4 del gateway y `MITM_MAC_GATEWAY` con su MAC legítima. El proceso necesita permisos para ejecutar `ip neigh` e `iptables` en la VM.
@@ -70,7 +87,7 @@ Trabajen en ramas separadas: `michael-sensor`, `jefferson-dns` (incluye su docum
 
 ## Pruebas
 
-Jefferson documenta el laboratorio privado en `lab/README.md`. Lisseth usa la plantilla CSV para registrar los escenarios y repeticiones indicados en sus instrucciones. Las pruebas con tráfico de ataque y cualquier cambio de firewall o tabla ARP se hacen únicamente en ese laboratorio aislado. El comando final para iniciar todos los módulos se documentará aquí cuando estén integrados.
+Jefferson documenta el laboratorio privado en `lab/README.md`. Lisseth usa la plantilla CSV para registrar los escenarios y repeticiones indicados en sus instrucciones. Las pruebas con tráfico de ataque y cualquier cambio de firewall o tabla ARP se hacen únicamente en ese laboratorio aislado. `main.py` inicia la captura y conecta los dos detectores con el motor de alertas; el dashboard se inicia aparte con el comando indicado arriba.
 
 
 ## Infraestructura como Código
