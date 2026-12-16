@@ -1,0 +1,16 @@
+=== EVIDENCIA 01: DNS LEGITIMO (ANTES DEL ATAQUE) ===
+Fecha: 2026-12-15 22:35:52
+Maquina: victim (192.168.56.10)
+Servidor DNS: gateway (192.168.56.1)
+
+--- dig @192.168.56.1 example.test +short ---
+192.168.56.1
+
+--- nslookup example.test ---
+Server:		127.0.0.53
+Address:	127.0.0.53#53
+
+Non-authoritative answer:
+Name:	example.test
+Address: 192.168.56.1
+** server can't find example.test: REFUSED
