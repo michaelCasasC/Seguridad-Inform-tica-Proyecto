@@ -1,6 +1,9 @@
-param(
-        [ValidateSet('menu','start','stop','snapshot','status','validate')]
-        [string]$Action = 'menu'
+﻿param(
+        [ValidateSet('menu','start','stop','snapshot','status','validate','extend')]
+        [string]$Action = 'menu',
+
+        [ValidateRange(0, 1440)]
+        [int]$TtlMinutes = -1
     )
 
     $ErrorActionPreference = 'Stop'
@@ -91,10 +94,12 @@ param(
                 switch ($SelectedAction) {
                     'start' {
                         Start-LabMachines
+                        Set-LabTtl -Minutes $TtlMinutes
                     }
 
                     'stop' {
                         Stop-LabMachines
+                        Clear-LabTtl
                     }
 
                     'snapshot' {
@@ -104,10 +109,21 @@ param(
 
                     'status' {
                         Show-LabStatus
+                        Show-LabTtlStatus
                     }
 
                     'validate' {
                         Invoke-LabValidation
+                    }
+
+                    'extend' {
+                        $minutesToSet = if ($TtlMinutes -ge 0) {
+                            $TtlMinutes
+                        }
+                        else {
+                            Read-LabTtlPrompt -Label 'Extender auto-apagado en minutos'
+                        }
+                        Set-LabTtl -Minutes $minutesToSet -IsExtension
                     }
                 }
 
@@ -140,6 +156,7 @@ param(
             Write-Host "  [3] Crear snapshots" -ForegroundColor Magenta
             Write-Host "  [4] Consultar estado" -ForegroundColor Cyan
             Write-Host "  [5] Validar laboratorio" -ForegroundColor Yellow
+            Write-Host "  [6] Extender TTL (auto-apagado)" -ForegroundColor Blue
             Write-Host "  [0] Salir" -ForegroundColor Gray
 
             Write-Host ""
@@ -152,6 +169,7 @@ param(
                 '3' { 'snapshot' }
                 '4' { 'status' }
                 '5' { 'validate' }
+                '6' { 'extend' }
                 default { $null }
             }
 

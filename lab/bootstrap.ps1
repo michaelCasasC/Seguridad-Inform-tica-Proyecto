@@ -1,5 +1,10 @@
 #Requires -Version 7.0
 
+param(
+    [ValidateRange(0, 1440)]
+    [int]$TtlMinutes = -1
+)
+
 $ErrorActionPreference = 'Stop'
 
 function Main {
@@ -15,11 +20,17 @@ function Main {
                 . $_.FullName
             }
 
-        Clear-Host
+        try { Clear-Host } catch {}
 
         Write-Host "`n  MITM LAB" -ForegroundColor Cyan
         Write-Host "  Infrastructure Pipeline v1.4.0" -ForegroundColor DarkGray
         Write-Host "  ========================================" -ForegroundColor DarkGray
+
+        $previousHistory = Show-LabRunEstimate
+
+        if ($TtlMinutes -lt 0) {
+            $TtlMinutes = Read-LabTtlPrompt
+        }
 
         Invoke-Stage 1 7 'Preflight' {
             Test-Dependencies
@@ -47,8 +58,13 @@ function Main {
 
         Invoke-Stage 7 7 'Snapshot' { Save-LabSnapshots }
 
+        Set-LabTtl -Minutes $TtlMinutes
+
         Write-Host "`n  INFRASTRUCTURE DEPLOYED" -ForegroundColor Green
         Write-Log 'Security testing disabled' 'WARN'
+
+        $timer.Stop()
+        Save-LabRunHistory -CurrentSeconds $timer.Elapsed.TotalSeconds -PreviousHistory $previousHistory
     }
     catch {
         Write-Host "`n  [ERROR] $_" -ForegroundColor Red
@@ -56,8 +72,10 @@ function Main {
         throw
     }
     finally {
-        $timer.Stop()
-        Write-Host "`n  Duration: $($timer.Elapsed.ToString('hh\:mm\:ss'))" -ForegroundColor Cyan
+        if ($timer.IsRunning) {
+            $timer.Stop()
+            Write-Host "`n  Duration: $($timer.Elapsed.ToString('hh\:mm\:ss'))" -ForegroundColor Cyan
+        }
         Pop-Location
     }
 }

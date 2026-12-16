@@ -27,6 +27,16 @@ function Start-Lab {
             continue
         }
 
+        if ($state -in @('aborted', 'gurumeditation', 'paused', 'livesnapshotting')) {
+            Write-Log "$machine is in '$state' state; resetting cleanly before start" 'WARN'
+            try {
+                Invoke-Native vagrant @('halt', $machine, '--force')
+            }
+            catch {
+                Write-Log "Force halt on $machine returned warning: $_" 'WARN'
+            }
+        }
+
         Invoke-Retry "Start $machine" {
             Invoke-Native vagrant @(
                 'up',

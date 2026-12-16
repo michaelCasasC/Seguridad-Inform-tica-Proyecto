@@ -3,6 +3,9 @@ network:
   subnet: 192.168.56.0/24
   netmask: 255.255.255.0
 
+lifecycle:
+  ttl_minutes: 120
+
 machines:
   gateway:
     ip: 192.168.56.1

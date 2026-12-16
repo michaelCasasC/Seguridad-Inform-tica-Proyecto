@@ -8,6 +8,8 @@ venv/
 
 # Vagrant / VirtualBox
 /lab/.vagrant/
+/lab/.lab-ttl.json
+/lab/.lab-history.json
 *.box
 *.iso
 *.vdi

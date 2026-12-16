@@ -43,8 +43,7 @@ function Save-LabSnapshots {
                 "mitm-lab-$machine",
                 'take',
                 $name,
-                '--description=Validated MITM laboratory baseline',
-                '--live'
+                '--description=Validated MITM laboratory baseline'
             )
 
             if (!(Test-LabSnapshot -Machine $machine -Name $name)) {
