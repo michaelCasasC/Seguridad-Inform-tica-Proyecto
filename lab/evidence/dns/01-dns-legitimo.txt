@@ -1,5 +1,5 @@
 === EVIDENCIA 01: DNS LEGITIMO (ANTES DEL ATAQUE) ===
-Fecha: 2026-12-16 10:24:19
+Fecha: 2026-12-16 10:37:04
 Maquina: victim (192.168.56.10)
 Servidor DNS: gateway (192.168.56.1)
 

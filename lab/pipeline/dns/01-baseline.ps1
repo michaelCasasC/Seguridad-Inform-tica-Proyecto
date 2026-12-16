@@ -39,6 +39,7 @@ if command -v iptables >/dev/null 2>&1; then
         done
     done
 fi
+sudo ip neigh del 192.168.56.1 dev enp0s8 2>/dev/null || true
 sudo ip neigh flush dev enp0s8 2>/dev/null || true
 if command -v resolvectl >/dev/null 2>&1; then
     sudo resolvectl dns enp0s8 192.168.56.1 2>/dev/null || true

@@ -30,6 +30,7 @@ if command -v iptables >/dev/null 2>&1; then
         done
     done
 fi
+sudo ip neigh del 192.168.56.1 dev enp0s8 2>/dev/null || true
 sudo ip neigh flush dev enp0s8 2>/dev/null || true
 ping -c 1 -W 2 192.168.56.1 >/dev/null 2>&1 || true
 '@
