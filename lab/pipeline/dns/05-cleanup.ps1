@@ -1,14 +1,23 @@
 function Stop-DnsExperiment {
     try {
-        $null = Invoke-LabSsh -Machine 'attacker' -Command 'sudo systemctl stop mitm-dns-attack.service 2>/dev/null || true; sudo systemctl reset-failed mitm-dns-attack.service 2>/dev/null || true; sudo sysctl -w net.ipv4.ip_forward=0 >/dev/null 2>&1 || true' -TimeoutSeconds 25
-        Write-Log 'Attacker (bettercap) stopped' 'PASS'
+        $attackerStopCmd = 'sudo systemctl stop mitm-dns-attack.service 2>/dev/null || true; sudo systemctl reset-failed mitm-dns-attack.service 2>/dev/null || true; sudo pkill -9 -x bettercap 2>/dev/null || true; sudo pkill -9 -x arpspoof 2>/dev/null || true; sudo sysctl -w net.ipv4.ip_forward=0 >/dev/null 2>&1 || true'
+        $null = Invoke-LabSsh -Machine 'attacker' -Command $attackerStopCmd -TimeoutSeconds 35
+        Write-Log 'Attacker (bettercap/arpspoof) stopped' 'PASS'
     }
     catch {
         Write-Log "Warning stopping attacker: $_" 'WARN'
     }
 
     try {
-        $null = Invoke-LabSsh -Machine 'victim' -Command 'sudo systemctl stop mitm-dns-sensor.service 2>/dev/null || true; sudo systemctl reset-failed mitm-dns-sensor.service 2>/dev/null || true; sudo ip neigh flush dev enp0s8 2>/dev/null || true; ping -c 1 -W 2 192.168.56.1 >/dev/null 2>&1 || true' -TimeoutSeconds 25
+        $null = Invoke-LabSsh -Machine 'gateway' -Command 'sudo ip neigh flush dev enp0s8 2>/dev/null || true' -TimeoutSeconds 35
+        Write-Log 'Gateway ARP table flushed' 'PASS'
+    }
+    catch {
+        Write-Log "Warning cleaning gateway: $_" 'WARN'
+    }
+
+    try {
+        $null = Invoke-LabSsh -Machine 'victim' -Command 'sudo systemctl stop mitm-dns-sensor.service 2>/dev/null || true; sudo systemctl reset-failed mitm-dns-sensor.service 2>/dev/null || true; sudo ip neigh flush dev enp0s8 2>/dev/null || true; ping -c 1 -W 2 192.168.56.1 >/dev/null 2>&1 || true' -TimeoutSeconds 35
         Write-Log 'Victim sensor stopped and ARP table restored' 'PASS'
     }
     catch {
@@ -21,7 +30,7 @@ function Invoke-DnsCleanupAndVerify {
 
     $digOut = ''
     for ($i = 1; $i -le 4; $i++) {
-        $digOut = (Invoke-LabSsh -Machine 'victim' -Command 'dig @192.168.56.1 example.test +short +time=2 +tries=1 || true' -TimeoutSeconds 20).Trim()
+        $digOut = (Invoke-LabSsh -Machine 'victim' -Command 'dig @192.168.56.1 example.test +short +time=2 +tries=1 || true' -TimeoutSeconds 35).Trim()
         if ($digOut -match '192\.168\.56\.1') {
             break
         }
@@ -36,22 +45,36 @@ function Invoke-DnsCleanupAndVerify {
     $repoRoot = Split-Path $script:LabRoot -Parent
     $testFile = Join-Path $repoRoot 'tests\test_dns_detector.py'
     if (Test-Path $testFile) {
-        $hostPy = Get-Command python -ErrorAction SilentlyContinue
-        $hasRealHostPy = $false
-        if ($hostPy -and $hostPy.Source -notmatch 'WindowsApps') {
-            $hasRealHostPy = $true
+        $venvPy = Join-Path $repoRoot '.venv\Scripts\python.exe'
+        $candidatePy = $null
+        if (Test-Path $venvPy) {
+            $candidatePy = $venvPy
+        }
+        else {
+            $hostPy = Get-Command python -ErrorAction SilentlyContinue
+            if ($hostPy -and $hostPy.Source -notmatch 'WindowsApps') {
+                $candidatePy = $hostPy.Source
+            }
         }
 
-        if ($hasRealHostPy) {
+        $hasHostPytest = $false
+        if ($candidatePy) {
+            $null = & $candidatePy -c 'import pytest, scapy' 2>$null
+            if ($LASTEXITCODE -eq 0) {
+                $hasHostPytest = $true
+            }
+        }
+
+        if ($hasHostPytest) {
             Write-Log 'Running unit tests on host (tests/test_dns_detector.py)...'
             Push-Location $repoRoot
             try {
-                & python -m pytest tests/test_dns_detector.py -q
+                & $candidatePy -m pytest tests/test_dns_detector.py -q
                 if ($LASTEXITCODE -eq 0) {
                     Write-Log 'Unit tests passed' 'PASS'
                 }
                 else {
-                    Write-Log "Unit tests exited with code $LASTEXITCODE" 'WARN'
+                    throw "Unit tests exited with code $LASTEXITCODE"
                 }
             }
             finally {
@@ -59,7 +82,7 @@ function Invoke-DnsCleanupAndVerify {
             }
         }
         else {
-            Write-Log 'Host Python not available; running unit tests inside victim VM...'
+            Write-Log 'Host pytest/scapy not available; running unit tests inside victim VM...'
             $rawTest = (Get-Content -Path $testFile -Raw) -replace "`r`n", "`n"
             $b64Test = [Convert]::ToBase64String([System.Text.Encoding]::UTF8.GetBytes($rawTest))
             $testCmd = @"

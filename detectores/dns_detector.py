@@ -12,7 +12,7 @@ import sys
 import time
 from collections import defaultdict
 
-from scapy.all import DNS, DNSQR, DNSRR, IP
+from scapy.all import DNS, DNSQR, DNSRR, Ether, IP
 
 # Permite importar la clase Alerta compartida tanto si se ejecuta desde la raíz
 # del proyecto como si se ejecuta desde la carpeta detectores/ en la víctima.
@@ -78,10 +78,16 @@ class DetectorDNS:
                 return
             self.ultimas_alertas[clave] = ahora
 
+            ip_victima = paquete[IP].dst if paquete.haslayer(IP) else "esta_maquina"
+            mac_atacante = (
+                str(paquete[Ether].src).lower()
+                if paquete.haslayer(Ether)
+                else "desconocida"
+            )
             alerta = Alerta(
                 tipo="DNS_SPOOFING",
-                ip_victima="esta_maquina",
-                mac_atacante="desconocida",
+                ip_victima=ip_victima,
+                mac_atacante=mac_atacante,
                 riesgo=riesgo,
                 detalle="; ".join(detalles),
             )
