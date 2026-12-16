@@ -166,7 +166,11 @@ function Invoke-Retry {
             }
 
             if ($process.ExitCode -ne 0) {
-                throw "SSH failed: $Machine - $($stderr.Result)"
+                $errDetail = $stderr.Result.Trim()
+                if (-not $errDetail) {
+                    $errDetail = $stdout.Result.Trim()
+                }
+                throw "SSH failed ($Machine, exit=$($process.ExitCode)): $errDetail"
             }
 
             return $stdout.Result.Trim()

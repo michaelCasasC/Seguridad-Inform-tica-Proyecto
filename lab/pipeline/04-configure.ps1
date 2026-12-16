@@ -192,7 +192,47 @@ sudo systemctl restart mitm-victim-dns.service
     Write-Log 'Victim DNS configured (example.test -> 192.168.56.1, Cache=no)' 'PASS'
 }
 
+function Clear-ResidualMitigation {
+    $cmd = @'
+set -e
+if ! command -v iptables >/dev/null 2>&1; then
+    echo CLEAN
+    exit 0
+fi
+
+removed=0
+for chain in INPUT FORWARD OUTPUT; do
+    while true; do
+        line=$(sudo iptables -S "$chain" 2>/dev/null | grep -F 'proyecto-mitm' | head -n 1 || true)
+        if [ -z "$line" ]; then
+            break
+        fi
+        del_rule=$(printf '%s\n' "$line" | sed 's/^-A /-D /')
+        # shellcheck disable=SC2086
+        eval "sudo iptables $del_rule"
+        removed=$((removed + 1))
+    done
+done
+
+if [ "$removed" -gt 0 ]; then
+    sudo ip neigh flush dev enp0s8 2>/dev/null || true
+    echo "CLEARED:$removed"
+else
+    echo CLEAN
+fi
+'@
+
+    $res = Invoke-LabSsh -Machine 'victim' -Command $cmd -TimeoutSeconds 25
+    if ($res -match 'CLEARED:(\d+)') {
+        Write-Log "Cleared $($Matches[1]) residual proyecto-mitm iptables rule(s) on victim" 'PASS'
+    }
+    else {
+        Write-Log 'No residual mitigation rules on victim' 'SKIP'
+    }
+}
+
 function Invoke-Configuration {
+    Clear-ResidualMitigation
     Set-KaliNetwork
     Set-LocalDns
     Set-VictimDns

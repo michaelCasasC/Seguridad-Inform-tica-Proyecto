@@ -14,6 +14,7 @@
     try {
         . ./pipeline/common.ps1
         . ./pipeline/02-deploy.ps1
+        . ./pipeline/04-configure.ps1
         . ./pipeline/06-validate.ps1
         . ./pipeline/07-snapshot.ps1
 
@@ -103,6 +104,7 @@
                     }
 
                     'snapshot' {
+                        Clear-ResidualMitigation
                         Invoke-LabValidation
                         Save-LabSnapshots
                     }
