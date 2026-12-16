@@ -9,7 +9,27 @@ const formatoFecha = new Intl.DateTimeFormat('es', { day: '2-digit', month: '2-d
 let ultimaVersion;
 let alertas = [];
 let actividad = [];
+let cargaInicial = true;
+const inicioCarga = performance.now();
 new ResizeObserver(dibujarActividad).observe(lienzo);
+
+function mostrarSkeletonTabla() {
+  const anchos = ['32px', '132px', '96px', '104px', '126px', '38px', '72px'];
+  const filas = Array.from({ length: 4 }, () => {
+    const fila = document.createElement('tr');
+    fila.className = 'fila-skeleton';
+    fila.setAttribute('aria-hidden', 'true');
+    for (const ancho of anchos) {
+      const celda = fila.insertCell();
+      const barra = document.createElement('span');
+      barra.className = 'skeleton skeleton-celda';
+      barra.style.width = ancho;
+      celda.append(barra);
+    }
+    return fila;
+  });
+  cuerpo.replaceChildren(...filas);
+}
 
 function mostrarActividad(muestra) {
   const eventos = muestra
@@ -148,19 +168,33 @@ function mostrarConexion(estado, texto) {
   }
 }
 
+function finalizarSkeleton() {
+  if (!cargaInicial) return;
+  document.body.classList.remove('cargando');
+  cargaInicial = false;
+}
+
 async function actualizar() {
   try {
     const respuesta = await fetch(document.body.dataset.alertasUrl, { cache: 'no-store' });
     if (!respuesta.ok) throw new Error('HTTP ' + respuesta.status);
     const version = await respuesta.text();
+    if (cargaInicial) {
+      const restante = Math.max(0, 200 - (performance.now() - inicioCarga));
+      if (restante > 0) await new Promise(r => setTimeout(r, restante));
+    }
     if (version !== ultimaVersion) {
       alertas = JSON.parse(version);
+      finalizarSkeleton();
       mostrarResumen();
       mostrarTabla();
       ultimaVersion = version;
+    } else if (cargaInicial) {
+      finalizarSkeleton();
     }
     mostrarConexion('activo', 'En vivo');
   } catch {
+    finalizarSkeleton();
     mostrarConexion('error', 'Sin conexión · reintentando');
     if (ultimaVersion === undefined) {
       mostrarMensaje('No se pudieron consultar las alertas.');
@@ -176,5 +210,5 @@ filtros.addEventListener('change', () => {
   if (ultimaVersion !== undefined) mostrarTabla();
 });
 mostrarConexion('conectando', 'Conectando…');
-mostrarMensaje('Cargando alertas…');
+mostrarSkeletonTabla();
 actualizar();

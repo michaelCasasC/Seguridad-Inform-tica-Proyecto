@@ -1,1 +1,1 @@
-{"id": 1, "timestamp": "2026-12-16T14:34:14", "tipo": "DNS_SPOOFING", "ip_victima": "192.168.56.10", "mac_atacante": "08:00:27:76:31:0d", "riesgo": 70, "detalle": "El dominio example.test. recibió respuestas contradictorias: ['192.168.56.20'] vs ::ffff:192.168.56.20"}
+{"id": 1, "timestamp": "2026-12-16T15:25:30", "tipo": "DNS_SPOOFING", "ip_victima": "192.168.56.10", "mac_atacante": "08:00:27:76:31:0d", "riesgo": 70, "detalle": "El dominio example.test. recibió respuestas contradictorias: ['192.168.56.20'] vs ::ffff:192.168.56.20"}

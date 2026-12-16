@@ -6,7 +6,7 @@
   <title>Panel de alertas MITM</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 </head>
-<body data-alertas-url="{{ url_for('api_alertas') }}">
+<body class="cargando" data-alertas-url="{{ url_for('api_alertas') }}">
   <main>
     <header class="encabezado">
       <h1>Alertas MITM</h1>
@@ -39,6 +39,7 @@
           </div>
         </div>
         <div id="actividad">
+          <div id="skeleton-actividad" class="skeleton skeleton-bloque" aria-hidden="true"></div>
           <p id="estado-actividad" class="nota">Cargando actividad…</p>
           <canvas id="grafico-actividad" aria-hidden="true" hidden></canvas>
           <ol id="datos-actividad" class="solo-lector"></ol>

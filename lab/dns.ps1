@@ -27,24 +27,28 @@ function Main {
         Write-Host "  DNS Spoofing & Detection Pipeline v1.0.0" -ForegroundColor DarkGray
         Write-Host "  ========================================" -ForegroundColor DarkGray
 
-        Invoke-Stage 1 5 'Baseline DNS' {
+        Invoke-Stage 1 6 'Baseline DNS' {
             Invoke-DnsBaseline
         }
 
-        Invoke-Stage 2 5 'Sync Detector' {
+        Invoke-Stage 2 6 'Sync Detector & Mitigator' {
             Sync-DnsDetector
         }
 
-        Invoke-Stage 3 5 'Attack & Sensor' {
+        Invoke-Stage 3 6 'Attack & Sensor' {
             $attackStarted = $true
             Start-DnsAttackAndSensor
         }
 
-        Invoke-Stage 4 5 'Capture Evidence' {
+        Invoke-Stage 4 6 'Capture Evidence' {
             Invoke-DnsCapture
         }
 
-        Invoke-Stage 5 5 'Cleanup & Verify' {
+        Invoke-Stage 5 6 'Active Mitigation' {
+            Invoke-DnsMitigation
+        }
+
+        Invoke-Stage 6 6 'Cleanup & Verify' {
             Invoke-DnsCleanupAndVerify
             $attackStarted = $false
         }

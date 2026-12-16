@@ -17,8 +17,24 @@ function Stop-DnsExperiment {
     }
 
     try {
-        $null = Invoke-LabSsh -Machine 'victim' -Command 'sudo systemctl stop mitm-dns-sensor.service 2>/dev/null || true; sudo systemctl reset-failed mitm-dns-sensor.service 2>/dev/null || true; sudo ip neigh flush dev enp0s8 2>/dev/null || true; ping -c 1 -W 2 192.168.56.1 >/dev/null 2>&1 || true' -TimeoutSeconds 35
-        Write-Log 'Victim sensor stopped and ARP table restored' 'PASS'
+        $victimCleanCmd = @'
+sudo systemctl stop mitm-dns-sensor.service 2>/dev/null || true
+sudo systemctl reset-failed mitm-dns-sensor.service 2>/dev/null || true
+if command -v iptables >/dev/null 2>&1; then
+    for chain in INPUT FORWARD OUTPUT; do
+        while true; do
+            line=$(sudo iptables -S "$chain" 2>/dev/null | grep -F 'proyecto-mitm' | head -n 1 || true)
+            [ -z "$line" ] && break
+            del_rule=$(printf '%s\n' "$line" | sed 's/^-A /-D /')
+            eval "sudo iptables $del_rule"
+        done
+    done
+fi
+sudo ip neigh flush dev enp0s8 2>/dev/null || true
+ping -c 1 -W 2 192.168.56.1 >/dev/null 2>&1 || true
+'@
+        $null = Invoke-LabSsh -Machine 'victim' -Command $victimCleanCmd -TimeoutSeconds 35
+        Write-Log 'Victim temporary firewall rules cleared and ARP table restored' 'PASS'
     }
     catch {
         Write-Log "Warning cleaning victim: $_" 'WARN'
@@ -27,6 +43,14 @@ function Stop-DnsExperiment {
 
 function Invoke-DnsCleanupAndVerify {
     Stop-DnsExperiment
+
+    $mitigatorActive = (Invoke-LabSsh -Machine 'victim' -Command 'systemctl is-active mitm-mitigator.service 2>/dev/null || true' -TimeoutSeconds 35).Trim()
+    if ($mitigatorActive -eq 'active') {
+        Write-Log 'Victim mitigator remains active (mitm-mitigator.service, MITM_MITIGACION_AUTOMATICA=1)' 'PASS'
+    }
+    else {
+        Write-Log "Victim mitigator state: $mitigatorActive" 'WARN'
+    }
 
     $digOut = ''
     for ($i = 1; $i -le 4; $i++) {
@@ -126,7 +150,7 @@ for name, fn in funcs:
 print(f'ALL {len(funcs)} UNIT TESTS PASSED')
 PYTEST
 "@
-            $testOut = Invoke-LabSsh -Machine 'victim' -Command $testCmd -TimeoutSeconds 30
+            $testOut = Invoke-LabSsh -Machine 'victim' -Command $testCmd -TimeoutSeconds 45
             if ($testOut -match 'ALL \d+ UNIT TESTS PASSED') {
                 Write-Log ($testOut -split "`n" | Select-Object -Last 1) 'PASS'
             }

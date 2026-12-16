@@ -5,7 +5,7 @@ function Invoke-DnsCapture {
 
     for ($i = 1; $i -le 6; $i++) {
         $digOut = (Invoke-LabSsh -Machine 'victim' -Command 'dig @192.168.56.1 example.test +short +time=2 +tries=1 || true' -TimeoutSeconds 35).Trim()
-        $nslookupOut = Invoke-LabSsh -Machine 'victim' -Command 'nslookup example.test || true' -TimeoutSeconds 35
+        $nslookupOut = Invoke-LabSsh -Machine 'victim' -Command 'nslookup example.test 192.168.56.1 || true' -TimeoutSeconds 35
 
         if ($digOut -match '192\.168\.56\.20' -or $nslookupOut -match '192\.168\.56\.20') {
             $poisoned = $true
@@ -29,7 +29,7 @@ function Invoke-DnsCapture {
     $alertLines = @($detectorLog -split "`n" | Where-Object { $_ -match '\[ALERTA DNS\]' })
 
     if ($alertLines.Count -eq 0) {
-        $null = Invoke-LabSsh -Machine 'victim' -Command 'nslookup example.test >/dev/null 2>&1 || true' -TimeoutSeconds 35
+        $null = Invoke-LabSsh -Machine 'victim' -Command 'nslookup example.test 192.168.56.1 >/dev/null 2>&1 || true' -TimeoutSeconds 35
         Start-Sleep -Seconds 2
         $detectorLog = Invoke-LabSsh -Machine 'victim' -Command 'cat /tmp/mitm-dns-lab/detector.log 2>/dev/null || true' -TimeoutSeconds 35
         $alertLines = @($detectorLog -split "`n" | Where-Object { $_ -match '\[ALERTA DNS\]' })

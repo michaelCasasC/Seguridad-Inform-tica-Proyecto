@@ -1,5 +1,5 @@
 === EVIDENCIA 02: DNS ENVENENADO (DURANTE EL ATAQUE) ===
-Fecha: 2026-12-16 09:34:22
+Fecha: 2026-12-16 10:25:44
 Maquina: victim (192.168.56.10)
 Atacante: attacker (192.168.56.20)
 Dominio objetivo: example.test
@@ -8,8 +8,8 @@ Dominio objetivo: example.test
 192.168.56.20
 
 --- nslookup example.test ---
-Server:		127.0.0.53
-Address:	127.0.0.53#53
+Server:		192.168.56.1
+Address:	192.168.56.1#53
 
 Non-authoritative answer:
 Name:	example.test

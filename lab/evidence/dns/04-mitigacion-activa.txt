@@ -1,0 +1,14 @@
+=== EVIDENCIA 04: MITIGACION ACTIVA EN VICTIMA ===
+Fecha: 2026-12-16 10:26:24
+Maquina: victim (192.168.56.10)
+Servicio: mitm-mitigator.service (MITM_MITIGACION_AUTOMATICA=1)
+Gateway legitimo: 192.168.56.1 (08:00:27:9f:1f:88)
+
+--- Tabla ARP estatica (ip neigh show 192.168.56.1 dev enp0s8) ---
+192.168.56.1 lladdr 08:00:27:9f:1f:88 PERMANENT
+
+--- Regla de bloqueo iptables (proyecto-mitm) ---
+-A INPUT -i enp0s8 -m mac --mac-source 08:00:27:76:31:0d -m comment --comment proyecto-mitm -j DROP
+
+--- Alertas registradas por el mitigador ---
+[{"id": 1, "id_alerta": 1, "timestamp": "2026-12-16T15:26:11", "tipo": "ARP_SPOOFING", "ip_victima": "192.168.56.1", "mac_atacante": "08:00:27:76:31:0d", "riesgo": 100, "detalle": "La IP 192.168.56.1 cambió de MAC 08:00:27:9f:1f:88 a 08:00:27:76:31:0d; Cambió la MAC observada para la IP del gateway; Respuesta ARP no solicitada para 192.168.56.1; La respuesta no solicitada reclama ser el gateway", "mitigada": 1}]

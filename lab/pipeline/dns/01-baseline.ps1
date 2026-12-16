@@ -27,6 +27,8 @@ fi
     $victimBaselineCmd = @'
 sudo systemctl stop mitm-dns-sensor.service 2>/dev/null || true
 sudo systemctl reset-failed mitm-dns-sensor.service 2>/dev/null || true
+sudo systemctl stop mitm-mitigator.service 2>/dev/null || true
+sudo systemctl reset-failed mitm-mitigator.service 2>/dev/null || true
 if command -v iptables >/dev/null 2>&1; then
     for chain in INPUT FORWARD OUTPUT; do
         while true; do
@@ -54,7 +56,7 @@ for attempt in 1 2 3; do
 done
 
 printf '===DIG===\n%s\n===NSLOOKUP===\n' "$dig_out"
-nslookup example.test 2>&1 || true
+nslookup example.test 192.168.56.1 2>&1 || true
 printf '\n===NEIGH===\n'
 ip neigh show dev enp0s8 2>/dev/null || true
 '@

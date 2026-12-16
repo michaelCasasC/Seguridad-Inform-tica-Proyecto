@@ -54,7 +54,7 @@ h2 { font-size: .95rem; font-weight: 650; }
 .tipo-info > span { color: #374149; }
 .tipo-info strong { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .medidor { grid-column: 1 / -1; height: 4px; margin-top: -7px; background: #edeeeb; }
-.medidor span { display: block; height: 100%; width: 0; }
+.medidor span { display: block; height: 100%; width: 0; transition: width 240ms ease; }
 #barra-arp { background: var(--arp); }
 #barra-dns { background: var(--dns); }
 .leyenda { display: flex; gap: 13px; color: var(--texto-secundario); font-size: .8rem; }
@@ -85,6 +85,64 @@ tbody tr:hover { background: #f2f6f8; }
 .estado-mitigada { color: #216552; }
 .vacio { padding: 17px 18px; color: var(--texto-secundario); white-space: normal; }
 .pie { padding: 9px 18px; border-top: 1px solid var(--linea); }
+
+/* Skeleton de carga */
+.skeleton {
+  position: relative;
+  overflow: hidden;
+  background: #eceee9;
+  color: transparent !important;
+  user-select: none;
+}
+.skeleton::after,
+body.cargando .resumen dd::after,
+body.cargando .tipo-info strong::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.72) 50%, transparent 100%);
+  animation: shimmer-skeleton 1.4s ease-in-out infinite;
+}
+#skeleton-actividad { display: none; width: 100%; height: 146px; }
+body.cargando #skeleton-actividad { display: block; }
+body.cargando #estado-actividad { display: none; }
+body.cargando .resumen dd {
+  position: relative;
+  overflow: hidden;
+  width: 58px;
+  height: 26px;
+  margin-top: 6px;
+  color: transparent;
+  background: #eceee9;
+}
+body.cargando .tipo-info strong {
+  position: relative;
+  overflow: hidden;
+  justify-self: end;
+  width: 34px;
+  height: 16px;
+  color: transparent;
+  background: #eceee9;
+}
+.skeleton-celda {
+  display: inline-block;
+  height: 13px;
+  vertical-align: middle;
+}
+tr.fila-skeleton:hover { background: transparent; }
+
+@keyframes shimmer-skeleton {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton::after,
+  body.cargando .resumen dd::after,
+  body.cargando .tipo-info strong::after { animation: none; }
+  .medidor span { transition: none; }
+}
 @media (max-width: 680px) {
   main { width: calc(100% - 20px); margin-block: 10px; }
   .resumen { grid-template-columns: repeat(2, 1fr); padding: 0; }
