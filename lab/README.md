@@ -96,10 +96,12 @@ Cada máquina dispone de dos adaptadores virtuales.
 
 - NAT para aprovisionamiento y administración SSH.
 - Red interna para comunicación experimental.
+- El puerto 5000 del dashboard se reenvía al host solo en `127.0.0.1`.
 
 Durante el aprovisionamiento se utiliza NAT para descargar dependencias.
 Posteriormente se aplican reglas de firewall para restringir el tráfico
-externo IPv4 e IPv6 y conservar la administración SSH.
+externo IPv4 e IPv6 y conservar la administración SSH y la respuesta local
+del dashboard reenviado.
 
 ```mermaid
 flowchart LR
@@ -290,6 +292,8 @@ vagrant destroy
 ## <img src="https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/globe.svg" width="20"> DNS
 
 El servidor DNS local utiliza Dnsmasq y escucha en `192.168.56.1`.
+La VM víctima configura su DNS por la interfaz interna `enp0s8`, de modo que
+las consultas que genere el sistema circulan por la red que observa el sensor.
 
 Dominio experimental:
 
@@ -301,6 +305,7 @@ Validar resolución:
 
 ```powershell
 vagrant ssh victim -c "dig @192.168.56.1 example.test +short"
+vagrant ssh victim -c "dig example.test +short"
 ```
 
 Respuesta esperada:
@@ -407,7 +412,7 @@ Si no aparece, confirma con `tcpdump -i enp0s8 port 53` que los paquetes llegan.
 No necesitan red real: construyen paquetes DNS con Scapy.
 
 ```bash
-python -m pytest tests/test_dns_detector.py
+python3 -m unittest discover -s tests -v
 ```
 
 ## <img src="https://cdn.jsdelivr.net/npm/lucide-static@0.468.0/icons/camera.svg" width="20"> Restauración

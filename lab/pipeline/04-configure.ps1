@@ -156,6 +156,7 @@ CONF
 sudo systemctl restart systemd-resolved
 sudo resolvectl dns enp0s8 192.168.56.1
 sudo resolvectl domain enp0s8 '~example.test'
+sudo resolvectl flush-caches
 
 sudo tee /etc/systemd/system/mitm-victim-dns.service >/dev/null <<'UNIT'
 [Unit]
@@ -167,6 +168,7 @@ Wants=network-online.target
 Type=oneshot
 ExecStart=/usr/bin/resolvectl dns enp0s8 192.168.56.1
 ExecStart=/usr/bin/resolvectl domain enp0s8 ~example.test
+ExecStart=/usr/bin/resolvectl flush-caches
 RemainAfterExit=yes
 
 [Install]

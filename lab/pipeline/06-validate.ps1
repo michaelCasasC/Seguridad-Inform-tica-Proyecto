@@ -139,6 +139,13 @@ fi
 echo IPV6_ICMP_UNREACHABLE
 '@
 
+            if ($machine -eq 'victim') {
+                $commands += @'
+test "$(dig example.test +short +time=2 +tries=1)" = "192.168.56.1"
+echo VICTIM_SYSTEM_DNS_OK
+'@
+            }
+
             $output = Invoke-LabSsh -Machine $machine `
                 -Command ($commands -join "`n")
 
@@ -155,6 +162,10 @@ echo IPV6_ICMP_UNREACHABLE
                 'IPV4_ICMP_BLOCKED'     = 'External IPv4 ICMP'
                 'IPV4_TCP_UNREACHABLE'  = 'External IPv4 TCP unreachable'
                 'IPV6_ICMP_UNREACHABLE' = 'External IPv6 unreachable'
+            }
+
+            if ($machine -eq 'victim') {
+                $checks['VICTIM_SYSTEM_DNS_OK'] = 'Victim DNS routed through the internal gateway'
             }
 
             foreach ($check in $checks.GetEnumerator()) {

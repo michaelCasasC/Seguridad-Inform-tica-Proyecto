@@ -1,0 +1,319 @@
+% This is samplepaper.tex, a sample chapter demonstrating the
+% LLNCS macro package for Springer Computer Science proceedings;
+% Version 2.25 of 2026/09/03
+%
+\documentclass[runningheads]{llncs}
+%
+\usepackage[T1]{fontenc}
+% T1 fonts will be used to generate the final print and online PDFs,
+% so please use T1 fonts in your manuscript whenever possible.
+% Other font encondings may result in incorrect characters.
+%
+
+\usepackage{newtxtext}       % 
+\usepackage[varvw]{newtxmath}       % selects Times Roman as basic font
+
+
+
+\usepackage{graphicx}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,shapes.geometric}
+% Used for displaying a sample figure. If possible, figure files should
+% be included in EPS format.
+%
+% If you use the hyperref package, please uncomment the following two lines
+% to display URLs in blue roman font according to Springer's eBook style:
+%\usepackage{color}
+%\renewcommand\UrlFont{\color{blue}\rmfamily}
+%\urlstyle{rm}
+%
+\begin{document}
+%
+\title{A Design Science Research Approach to Lightweight ARP/DNS Spoofing Detection and Mitigation in a Resource-Constrained Virtual Testbed}
+%
+\titlerunning{ARP/DNS Detection and Mitigation}
+% If the paper title is too long for the running head, you can set
+% an abbreviated paper title here
+%
+\author{
+Jefferson MejíaJefferson Mejia\inst{1}\orcidID{0009-0005-7678-0773} \and
+Noelia Mendoza\inst{1}\orcidID{1111-2222-3333-4444} \and
+Lisseth Torres\inst{1}\orcidID{0009-0009-4462-488X} \and
+Michael Casas\inst{1}\orcidID{0009-0001-7143-8355}
+}
+
+
+%
+\authorrunning{F. Author et al.}
+% First names are abbreviated in the running head.
+% If there are more than two authors, 'et al.' is used.
+%
+\institute{
+ESPE, Universidad de las Fuerzas Armadas, Sangolquí, Ecuador \\
+\email{\{jpmejia,nkmendoza , jltorres15, macasas\}@espe.edu.ec} \\
+\url{http://www.springer.com/gp/computer-science/lncs}
+}
+%
+\maketitle              % typeset the header of the contribution
+%
+\begin{abstract}
+The abstract should briefly summarize the contents of the paper in
+150--250 words.
+
+\keywords{First keyword  \and Second keyword \and Another keyword.}
+\end{abstract}
+%
+%
+%
+
+
+
+\section{Introduction}
+
+Local network services rely on address and name resolution to deliver packets to the intended hosts. When these mappings are falsified, an attacker can redirect traffic and position itself between communicating endpoints. MitM risks have been documented in distinct settings, including MQTT-based Internet of Things (IoT) networks and multi-cloud applications \cite{Michelena2024,Reece2024}. This study focuses on ARP and DNS spoofing because they affect two common resolution mechanisms and can be exercised in a small, isolated laboratory. The artifact is evaluated on virtual machines rather than physical IoT devices; resource-constrained IoT deployments provide motivation, not the test environment.
+
+Prior detection work often targets a specific protocol or dataset. Michelena et al. apply feature extraction and supervised classifiers to MQTT traffic \cite{Michelena2024}; Yang et al. examine time-window features for ARP-spoofing detection \cite{Yang2025}; and Moila and Velempini evaluate a DNS-focused anomaly-detection scheme on existing datasets \cite{Moila2025}. These studies show that protocol-specific traffic analysis can identify attack patterns, while their accuracy results alone do not establish the latency or operational behavior of a small, continuously running, integrated defense.
+
+Mitigation has also been studied as a separate problem. Reece et al. use TLS to protect multi-cloud service communications after demonstrating credential exposure under interception \cite{Reece2024}. Oei et al. combine host-side checks and static ARP information with router configuration to restore legitimate host-to-router communication \cite{Oei2025}. In contrast, the distributed wireless IDS of Thankappan et al. focuses on detection and does not provide automated mitigation \cite{Thankappan2024}. These approaches address important parts of the problem, but they do not provide the same combination of live ARP/DNS packet monitoring, a shared alert dashboard, and automatic ARP response in a compact, reproducible virtual testbed.
+
+The contribution of this work is a design artifact that integrates (1) Scapy-based capture of ARP and DNS traffic, (2) transparent rule-based detectors with explicit risk thresholds, (3) SQLite alert persistence and a Flask dashboard, and (4) configurable ARP mitigation through a permanent gateway neighbor entry and an input firewall rule. We use a Design Science Research (DSR) approach: the artifact is built to address the integration gap and demonstrated in an isolated three-VM testbed, while its performance is assessed with a predefined experimental protocol \cite{Peffers2007}.
+
+The preliminary design objectives are quantitative acceptance targets, not reported findings: generate an ARP alert within 3 s of the first suspicious reply in each of three planned ARP trials; complete automatic mitigation within 15 s of an eligible ARP or DNS alert; and generate no alerts during each ten-minute benign baseline. For DNS, the detector is expected to alert within its three-second contradiction window when two different answers for the same queried name are observed, and the response should block DNS replies arriving from an untrusted link-layer source and flush the local resolver cache. The evaluation protocol measures these targets alongside detection rate, CPU use, and memory use. Any target not met must be reported as such.
+
+Section 2 reviews and synthesizes related work. Section 3 describes the DSR process, the testbed and artifact, and the evaluation protocol used to assess the stated objectives.
+
+\section{Related Work}
+
+The reviewed studies are compared by target protocol and network, detection method, mitigation capability, and evaluation setting. Table~\ref{tab:mitm_comparison} summarizes these dimensions and the limitation most relevant to the present artifact. The narrative below groups the studies by their technical contribution and then identifies the remaining integration gap.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{longtable}{p{1.5cm}p{2.1cm}p{2.3cm}p{1.0cm}p{4.0cm}}
+\caption{Comparison of MitM attack detection and mitigation approaches}
+\label{tab:mitm_comparison}\\
+\hline
+\textbf{Author} &
+\textbf{Dataset} &
+\textbf{Model} &
+\textbf{Accuracy} &
+\textbf{Research Gap} \\
+\hline
+\endfirsthead
+\caption[]{Comparison of MitM attack detection and mitigation approaches (continued)}\\
+\hline
+\textbf{Author} &
+\textbf{Dataset} &
+\textbf{Model} &
+\textbf{Accuracy} &
+\textbf{Research Gap} \\
+\hline
+\endhead
+
+Michelena et al. (2024) \cite{Michelena2024} &
+Own MQTT dataset from a real IoT testbed &
+PCA and ANN (MLP) &
+99.2\% (AUC) &
+The approach only detects MitM attacks in MQTT traffic and is evaluated offline, without real-time deployment or automated mitigation. \\
+
+Santoso and Finn (2024) \cite{Santoso2024} &
+Own ROS traffic from a military ground robot &
+CNN &
+99.2\% &
+Tested on a single robot and one MitM attack type; it only detects the attack and does not apply any mitigation. \\
+
+Reece et al. (2024) \cite{Reece2024} &
+Own multi-cloud testbed (Azure, AWS, Rackspace) &
+ARP poisoning mitigated with TLS 1.2 &
+N/A &
+It does not detect the attack, implements only one mitigation (TLS) and reports no quantitative metrics. \\
+
+Thankappan et al. (2024) \cite{Thankappan2024} &
+Own real-world Wi-Fi testbed (500 m², WPA2/WPA3, IoT devices) and AWID3 dataset &
+Distributed and cooperative signature-based IDS (DC-SWIDS) with MQTT &
+98\% &
+It only detects MC-MitM attacks (KRACK, FragAttacks) in Wi-Fi networks and explicitly does not implement prevention or automated mitigation. \\
+
+Yang et al. (2025) \cite{Yang2025} &
+ACI-IoT-2023 dataset &
+CatBoost, XGBoost and other ML models &
+98.11\% &
+The approach focuses on detecting ARP spoofing attacks through time-window analysis without implementing automated mitigation mechanisms. \\
+
+Oei et al. (2025) \cite{Oei2025} &
+Own GNS3-emulated public network testbed (MikroTik router, Windows host, Kali attacker) &
+Ping RTT anomaly detection, SendARP function and static ARP entries (host); DHCP leases and reply-only ARP mode (router) &
+N/A &
+The solution targets only MitM-ARP spoofing in IPv4 public networks, does not address other MitM variants (DNS spoofing, SSL hijacking, MC-MitM) and is not validated on real large-scale or wireless networks. \\
+
+Selvam et al. (2025) \cite{Selvam2025} &
+Edge-IIoT dataset &
+Hybrid CNN-LSTM (CRNN) with federated learning &
+98.93\% &
+Although it classifies MitM among multiple attack types, the model is multi-class and not MitM-specific; it does not implement mitigation and still shows precision/recall trade-offs on low-support classes such as MITM. \\
+
+Ali and Al-Sharafi (2025) \cite{Ali2025} &
+Own pre-prepared wireless network dataset (Normal-Attack1-Attack2) &
+LSTM, Random Forest and SVM &
+94\% (Random Forest); 92\% (LSTM); 85.7\% (SVM) &
+The study only detects MitM attacks in IoT traffic, does not implement any mitigation mechanism, and SVM fails to detect attacks (0 recall), showing limitations for real-time deployment. \\
+
+Moila and Velempini (2025) \cite{Moila2025} &
+IoTID20 and Intrusion Detection Dataset (IDD) &
+Cuckoo Search Algorithm (CSA) for feature selection + Decision Tree &
+99.76\% (IoTID20); 99.59\% (IDD) &
+The scheme is designed for DNS MitM attacks only, does not implement an automated mitigation action, and its evaluation relies on secondary Kaggle datasets rather than live DNS traffic or a real-time deployment. \\
+
+Zhang et al. (2026) \cite{Zhang2026} &
+No public dataset; formal security analysis under the random oracle model &
+PUF + SM2 certificateless identity authentication protocol &
+N/A &
+The scheme focuses on authentication and key establishment for IoT, not on detecting MitM attacks at the network level, and it has not been evaluated in a real-time IDS or with a public attack dataset. \\
+
+\hline
+\end{longtable}
+\endgroup
+
+Table~\ref{tab:mitm_comparison} summarizes the primary studies analyzed in this work. Each study is described below, highlighting its approach, main results and limitations.
+
+Michelena et al. \cite{Michelena2024} propose an intrusion detection system (IDS) to identify MitM attacks in IoT networks that use the MQTT protocol, a lightweight protocol whose weaknesses allow an attacker to go unnoticed. To do so, they deployed a real IoT testbed, launched the attack with Ettercap by placing the attacker between the broker and a sensor, and built their own dataset of 80,893 frames. They then reduced the data with Principal Component Analysis (PCA) and compared k-Nearest Neighbors, Decision Tree, Random Forest and an Artificial Neural Network using 10-fold cross-validation. All models exceeded 90\% AUC, and the neural network achieved the best result with 99.2\%, showing that combining PCA with supervised classifiers on a dataset specific to MitM attacks is a reliable solution. However, the study was evaluated offline on a single MQTT scenario and does not take any action to stop the attack.
+
+Santoso and Finn \cite{Santoso2024} present an IDS based on a Convolutional Neural Network (CNN) to protect a military ground robot that runs on the Robot Operating System (ROS), a platform that does not encrypt its traffic or verify data integrity. They performed a real MitM attack on the GVR-BOT robot with the RosPenTo tool, overwriting the movement commands it receives, and recorded the ROS traffic under normal and attack conditions. The 33 robot variables were converted into images through sliding windows and used to train the CNN, which was compared with SVM and Bag-of-Features. The best configuration reached 99.2\% accuracy and a 1.6\% false positive rate, detecting all attacks, while Bag-of-Features obtained 94.5\% and SVM 91.2\%. Nevertheless, the solution was tested on a single robot and one type of attack, relies on variables specific to the platform, and is limited to detection.
+
+Reece et al. \cite{Reece2024} study MitM attacks in multi-cloud applications, where services are spread across several providers and communicate over the Internet. They built a web application with services hosted on Azure, AWS and Rackspace and carried out an ARP poisoning attack with Ettercap from a ParrotOS server, capturing the traffic with Wireshark. Without protection, the attacker obtained the database administrator credentials in plain text. As mitigation, the authors encrypted the communication between the application service and the database with TLS 1.2 and repeated the attack, confirming that the captured traffic could no longer be read. The work shows the full cycle of attack, mitigation and verification, but it does not include a detection mechanism, implements only one of the proposed mitigations and reports no quantitative metrics.
+
+Thankappan et al. \cite{Thankappan2024} propose a distributed and cooperative signature-based wireless intrusion detection system (DC-SWIDS) to detect Multi-Channel Man-in-the-Middle (MC-MitM) attacks, an advanced variant that manipulates encrypted Wi-Fi traffic between the access point and the client without needing the network password. The framework deploys autonomous detection nodes (ADS) built on Raspberry Pi devices that passively monitor Wi-Fi frames, compare them against predefined attack signatures (jamming, fake Channel Switch Announcements, concurrent beacons, connection and data traffic), and share their attack statuses with the other nodes through an MQTT broker secured with TLS. They evaluated it in a real 500 m² testbed with WPA2 and WPA3 clients and IoT devices, launching KRACK and FragAttacks variants, and found that three ADS nodes spaced 7 meters apart achieved over 99\% detection for fixed attackers and 97\% for moving attackers, with an average accuracy of 98\%. However, the framework is limited to detection and the authors explicitly state that it does not incorporate any prevention or automated mitigation mechanism, and its performance degrades due to frame loss when the detector is more than 12 meters away from the attacker.
+
+Yang et al. \cite{Yang2025} present a lightweight machine-learning framework to detect ARP spoofing, a Layer-2 attack that enables MitM interception in IoT networks. Since the ACI-IoT-2023 dataset contained raw PCAP files but no ARP-specific features or labels, they built a processing pipeline with TShark to extract ARP requests and replies, labeled them using the attack timesheet, and engineered time-window features such as the request/reply ratio, unique MAC/IP mappings, packet frequency and inter-arrival statistics. They trained Decision Tree, Random Forest, XGBoost, CatBoost and k-Nearest Neighbors under different window sizes and measured not only classification metrics but also inference latency, RAM usage and model size to assess edge feasibility. XGBoost and CatBoost achieved the best performance at an 1800-second window, with accuracy above 93\% and F1-scores above 93\%, and CatBoost reached 98.11\% accuracy at 3000 seconds, while the Decision Tree had the lowest latency (~0.4 ms). Nevertheless, the approach only detects ARP spoofing, does not implement any automated mitigation, and its performance degrades due to temporal over-aggregation when the window exceeds 1800 seconds.
+
+Oei et al. \cite{Oei2025} propose a comprehensive approach to detect and handle MitM-ARP spoofing attacks in public IPv4 networks, where communication between a host and the router can be intercepted to steal credentials. Their solution is split into two parts: on the host, they combine ping Round-Trip Time (RTT) anomaly detection, the SendARP function to retrieve the latest MAC address, static ARP entries and a confirmation ping; on the router, they use DHCP leases as the source of ARP entries and set the interface to "reply-only" mode so that fake ARP replies are ignored. They validated the approach in a GNS3-emulated topology with a MikroTik router, a Windows host and a Kali Linux attacker running Ettercap, across four protection scenarios. The results show that the method completely reverts the diverted route, returns the ping RTT from approximately 12 ms to its normal 1 ms value, prevents credential sniffing, and detects the attack in about 300 ms with a total mitigation time of about two seconds. However, the solution targets only MitM-ARP spoofing in IPv4 public networks, does not address other MitM variants such as DNS spoofing or SSL hijacking, and has not been validated on real large-scale or wireless networks.
+
+Selvam et al. \cite{Selvam2025} propose a hybrid Convolutional Recurrent Neural Network (CRNN) with federated learning for multi-class intrusion detection in IoT networks. The model combines convolutional layers to extract spatial features from raw traffic with LSTM layers to capture temporal dependencies, and it is trained in a decentralized way so that edge devices share only model updates, preserving data privacy. They evaluated it on the Edge-IIoT dataset, which contains 14 attack types including Man-in-the-Middle, and compared centralized and federated training modes. The model achieved 98.93\% accuracy with balanced precision and recall across most classes, and the federated version showed only a slight degradation compared with the centralized one, making it suitable for privacy-preserving edge deployment. Nevertheless, the model is multi-class rather than MitM-specific, it does not implement any mitigation action, and its performance on low-support classes such as MITM and Fingerprinting still shows precision/recall trade-offs due to class imbalance.
+
+Ali and Al-Sharafi \cite{Ali2025} investigate machine learning and deep learning techniques to detect MitM attacks in IoT environments, where limited computational resources and weak security features make devices easy targets. They compared Long Short-Term Memory (LSTM), Random Forest and Support Vector Machine (SVM) on a pre-prepared wireless network dataset labeled with normal traffic and two attack types, using accuracy, precision, recall and F1-score as metrics. Random Forest achieved the best overall result with 94\% accuracy, a recall of 0.864 and an F1-score of 0.772; LSTM reached 92\% accuracy but with lower precision (0.495), while SVM obtained 85.7\% accuracy but failed to detect any real attack (0 recall) due to a high false positive rate. The study concludes that ensemble methods like Random Forest and sequential models like LSTM are promising for IoT security. However, it only detects MitM attacks, does not implement any mitigation mechanism, and the poor SVM performance shows that not all classifiers are suitable for real-time deployment in resource-constrained IoT networks.
+
+Moila and Velempini \cite{Moila2025} design a lightweight anomaly-based detection scheme to identify and mitigate MitM attacks on the Domain Name System (DNS), where attackers redirect users to malicious clones to steal credentials or inject malware. The scheme integrates the Cuckoo Search Algorithm (CSA) for feature selection and hyperparameter optimization with a Decision Tree classifier, and uses Statistical Process Control with an Exponentially Weighted Moving Average as the objective function to reduce false positives while improving the detection rate. They evaluated it on the IoTID20 and Intrusion Detection Dataset (IDD) from Kaggle, applying SMOTE to address class imbalance, and compared it with SVM, Local Outlier Factor, CSA-ANN and CSA-DT. The proposed model achieved 99.76\% accuracy on IoTID20 and 99.59\% on IDD, with the lowest CPU usage, memory consumption and execution time among all compared models. Nevertheless, the scheme is designed for DNS MitM attacks only, does not implement an automated mitigation action, and its evaluation relies on secondary Kaggle datasets rather than live DNS traffic or a real-time deployment.
+
+Zhang et al. \cite{Zhang2026} propose a lightweight certificateless identity authentication protocol for IoT that combines the Chinese SM2 cryptographic standard with Physical Unclonable Functions (PUFs). The PUF generates a unique hardware fingerprint that is used as the root key to derive a partial private key, binding the device identity to its physical hardware and mitigating cloning attacks, while the certificateless framework avoids both the certificate management overhead of PKI and the key escrow problem of identity-based cryptography. They formally analyzed the scheme under the random oracle model and showed that it resists physical cloning, man-in-the-middle and replay attacks, and evaluated its performance in terms of computation, communication and storage. The public key identifiers are reduced to 64 bytes, compared with the 1–2 KB certificates typically required in PKI/CA systems, and the scheme is suitable for resource-constrained IoT devices. However, the work focuses on authentication and key establishment rather than on detecting MitM attacks at the network level, and it has not been evaluated in a real-time intrusion detection system or with a public attack dataset.
+
+The reviewed studies reveal three complementary strands: protocol-specific detection, attack-specific mitigation, and distributed monitoring. MQTT and IoT classifiers, ARP time-window methods, and DNS anomaly detectors offer detection strategies, but they are tied to particular traffic, features, or datasets and do not, by themselves, establish a live mitigation workflow \cite{Michelena2024,Yang2025,Moila2025,Ali2025}. Mitigation studies demonstrate practical responses for particular settings, such as TLS protection for multi-cloud services or host/router configuration for ARP spoofing, but they do not integrate the project's packet-level ARP/DNS rules, a common alert store, and an operator dashboard \cite{Reece2024,Oei2025}. The distributed Wi-Fi framework illustrates the complementary case: coordinated detection without automated response \cite{Thankappan2024}.
+
+The gap addressed here is therefore an implementation and integration gap rather than a claim that ARP or DNS spoofing detection is new. The proposed artifact combines live ARP and DNS observation with interpretable rules, shared alert reporting, and automatic responses for high-risk alerts in a low-resource three-VM laboratory. The DNS response restricts inbound DNS replies to the configured trusted gateway's link-layer address and flushes the victim's resolver cache. This bounded contribution can be evaluated for detection and response time under controlled conditions; the virtual testbed and the assumption that legitimate DNS replies use the configured gateway remain explicit limits on generalization.
+
+\input{methodology}
+
+\begin{credits}
+\subsubsection{\ackname} A bold run-in heading in small font size at the end of the paper is
+used for general acknowledgments, for example: This study was funded
+by X (grant number Y).
+
+\subsubsection{\discintname}
+It is now necessary to declare any competing interests or to specifically
+state that the authors have no competing interests. Please place the
+statement with a bold run-in heading in small font size beneath the
+(optional) acknowledgments\footnote{If EquinOCS, our proceedings submission
+system, is used, then the disclaimer can be provided directly in the system.},
+for example: The authors have no competing interests to declare that are
+relevant to the content of this article. Or: Author A has received research
+grants from Company W. Author B has received a speaker honorarium from
+Company X and owns stock in Company Y. Author C is a member of committee Z.
+\end{credits}
+%
+% ---- Bibliography ----
+%
+% BibTeX users should specify bibliography style 'splncs04'.
+% References will then be sorted and formatted in the correct style.
+%
+% \bibliographystyle{splncs04}
+% \bibliography{mybibliography}
+%
+\begin{thebibliography}{11}
+
+\bibitem{Michelena2024}
+Michelena, \'A., Aveleira-Mata, J., Jove, E., Bay\'on-Guti\'errez, M., Novais, P.,
+Fontenla Romero, O., Calvo-Rolle, J.L., Al\'aiz-Moret\'on, H.:
+A novel intelligent approach for man-in-the-middle attacks detection over
+internet of things environments based on message queuing telemetry transport.
+Expert Systems \textbf{41}(2), e13263 (2024).
+\doi{10.1111/exsy.13263}
+
+\bibitem{Santoso2024}
+Santoso, F., Finn, A.:
+Trusted operations of a military ground robot in the face of man-in-the-middle
+cyberattacks using deep learning convolutional neural networks: Real-time
+experimental outcomes.
+IEEE Transactions on Dependable and Secure Computing \textbf{21}(4), 2273--2284 (2024).
+\doi{10.1109/TDSC.2023.3302807}
+
+\bibitem{Reece2024}
+Reece, M., Lander, T., Mittal, S., Rastogi, N., Dykstra, J., Sampson, A.:
+Defending multi-cloud applications against man-in-the-middle attacks.
+In: Proceedings of the 29th ACM Symposium on Access Control Models and
+Technologies (SACMAT 2024), pp. 47--52. ACM, New York (2024).
+\doi{10.1145/3649158.3657051}
+
+\bibitem{Thankappan2024}
+Thankappan, M., Rifa-Pous, H., Garrigues, C.:
+A distributed and cooperative signature-based
+intrusion detection system framework for
+multi-channel man-in-the-middle attacks
+against protected Wi-Fi networks.
+International Journal of Information Security
+\textbf{23}, 3527--3546 (2024).
+\doi{10.1007/s10207-024-00899-9}
+
+\bibitem{Yang2025}
+Yang, Y.-M., Chang, K.-C., Luo, J.-N.:
+A lightweight training approach for MITM detection in IoT networks:
+Time-window selection and generalization.
+Applied Sciences \textbf{15}(22), 12147 (2025).
+\doi{10.3390/app152212147}
+
+\bibitem{Oei2025}
+Oei, S., Suyanto, Y., Pulungan, R.:
+A comprehensive approach for detecting and handling MitM-ARP spoofing attacks.
+IEEE Access \textbf{13}, 115503--115519 (2025).
+\doi{10.1109/ACCESS.2025.3585463}
+
+\bibitem{Selvam2025}
+Selvam, P., Karthikeyan, P., Manochitra, S., Sujith, A.V.L.N., Ganesan, T.,
+Ayyasamy, R., Shuaib, M., Alam, S., Rajendran, A.:
+Federated learning-based hybrid convolutional recurrent neural network for
+multi-class intrusion detection in IoT networks.
+Discover Internet of Things \textbf{5} (2025).
+\doi{10.1007/s43926-025-00130-8}
+
+\bibitem{Ali2025}
+Ali, M.A., Al-Sharafi, S.A.H.:
+Intrusion detection in IoT networks using machine
+learning and deep learning approaches for MitM
+attack mitigation.
+Discover Internet of Things \textbf{5}, 48 (2025).
+\doi{10.1007/s43926-025-00104-w}
+
+\bibitem{Moila2025}
+Moila, R.L., Velempini, M.:
+Lightweight anomaly-based detection using cuckoo search algorithm and decision
+tree to mitigate man-in-the-middle attacks in DNS.
+Applied Sciences \textbf{15}(9), 5017 (2025).
+\doi{10.3390/app15095017}
+
+\bibitem{Zhang2026}
+Zhang, M., Zhao, Q., Li, C., Fang, W., Tong, Z.:
+A lightweight certificateless identity authentication protocol using SM2
+algorithm and self-secured PUF for IoT.
+Sensors \textbf{26}(9), 2640 (2026).
+\doi{10.3390/s26092640}
+
+\bibitem{Peffers2007}
+Peffers, K., Tuunanen, T., Rothenberger, M.A., Chatterjee, S.:
+A design science research methodology for information systems research.
+Journal of Management Information Systems \textbf{24}(3), 45--77 (2007).
+\doi{10.2753/MIS0742-1222240302}
+\end{thebibliography}
+\end{document}

@@ -60,6 +60,33 @@ def desbloquear_mac(mac_atacante, interfaz):
         _ejecutar(["iptables", "-w", "3", "-D", *regla])
 
 
+def _regla_dns(interfaz, mac_dns_confiable, protocolo):
+    _validar_interfaz(interfaz)
+    if protocolo not in ("udp", "tcp"):
+        raise ValueError("Protocolo DNS inválido")
+    mac = _mac_unicast(mac_dns_confiable)
+    return [
+        "INPUT", "-i", interfaz, "-p", protocolo, "-m", protocolo,
+        "--sport", "53", "-m", "mac", "!", "--mac-source", mac,
+        "-m", "comment", "--comment", "proyecto-mitm-dns",
+        "-j", "DROP",
+    ]
+
+
+def mitigar_dns(mac_dns_confiable, interfaz):
+    """Descarta respuestas DNS ajenas al gateway de confianza y limpia caché."""
+    reglas = [
+        _regla_dns(interfaz, mac_dns_confiable, protocolo)
+        for protocolo in ("udp", "tcp")
+    ]
+    iptables = ["iptables", "-w", "3"]
+    with _reglas:
+        for regla in reglas:
+            if _ejecutar([*iptables, "-C", *regla], comprobar=False).returncode != 0:
+                _ejecutar([*iptables, "-I", *regla])
+        _ejecutar(["resolvectl", "flush-caches"])
+
+
 def mitigar_arp(ip_gateway, mac_gateway, mac_atacante, interfaz):
     mac_gateway = _mac_unicast(mac_gateway)
     mac_atacante = _mac_unicast(mac_atacante)

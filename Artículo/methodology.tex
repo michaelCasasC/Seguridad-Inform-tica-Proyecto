@@ -1,0 +1,153 @@
+\section{Methodology}
+\label{sec:methodology}
+
+\subsection{Study design and isolated testbed}
+
+Following the Design Science Research Methodology (DSRM), this study identifies an integration problem from the reviewed literature, defines measurable objectives, builds and demonstrates a software artifact, and specifies an evaluation protocol \cite{Peffers2007}. The evaluation stage is operationalized as controlled trials; their measured outcomes must be reported separately from the protocol and design targets. The prototype is evaluated in an isolated virtual laboratory so that attack traffic and defensive actions remain within a network owned by the project team. The experimental data path is a VirtualBox internal Ethernet network named \texttt{mitm-lab}, configured as \texttt{192.168.56.0/24}. Separate Network Address Translation (NAT) adapters provide virtual-machine administration; packet capture and attack traffic use only the internal interfaces.
+
+The testbed contains three virtual machines. The gateway runs Ubuntu 22.04 at \texttt{192.168.56.1} and provides the laboratory gateway and local DNS service. The victim runs Ubuntu 22.04 at \texttt{192.168.56.10}; its internal interface, \texttt{enp0s8}, hosts the sensor, detectors, mitigation actions, SQLite alert store, and Flask dashboard. The attacker runs Kali Linux at \texttt{192.168.56.20}; its internal interface is \texttt{eth1}. The configured resources are one virtual CPU and 512 MB of RAM for the gateway, one virtual CPU and 1 GB of RAM for the victim, and two virtual CPUs and 2 GB of RAM for the attacker. The laboratory was orchestrated with Vagrant 2.4.9 and VirtualBox 7.2.22. Figure~\ref{fig:testbed} summarizes the topology and the location of the monitoring components.
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  vm/.style={draw,rounded corners,thick,align=center,fill=blue!7,
+    text width=3.05cm,minimum height=1.12cm,inner sep=5pt},
+  component/.style={draw,rounded corners,align=center,fill=gray!8,
+    text width=3.25cm,minimum height=0.72cm,inner sep=4pt},
+  flow/.style={-{Latex[length=2.2mm]},thick},
+  attack/.style={-{Latex[length=2.2mm]},thick,dashed,red!75!black}
+]
+  \draw[rounded corners,dashed,gray,thick] (-0.35,-3.72) rectangle (12.55,1.95);
+  \node[anchor=west,fill=white,text=gray!70!black] at (-0.12,1.67)
+    {VirtualBox internal network: \texttt{mitm-lab} (\texttt{192.168.56.0/24})};
+
+  \node[vm] (gateway) at (1.55,0.25)
+    {Gateway VM\\Ubuntu 22.04\\\texttt{192.168.56.1}\\Gateway and local DNS};
+  \node[vm,text width=3.5cm,minimum width=3.75cm] (victim) at (6.1,0.25)
+    {Victim VM\\Ubuntu 22.04\\\texttt{192.168.56.10}\\Sensor on \texttt{enp0s8}};
+  \node[vm] (attacker) at (10.75,0.25)
+    {Attacker VM\\Kali Linux\\\texttt{192.168.56.20}\\Internal interface \texttt{eth1}};
+
+  % Keep arrows free of long labels so they remain distinct between the VMs.
+  \draw[flow] (gateway.east) -- (victim.west);
+  \draw[attack] (attacker.west) -- (victim.east);
+
+  \node[component] (detect) at (6.1,-1.45)
+    {Scapy capture and ARP/DNS rule-based detectors};
+  \node[component] (response) at (6.1,-3.0)
+    {SQLite alert store, ARP mitigation, and Flask dashboard};
+  \draw[flow] (victim.south) -- (detect.north);
+  \draw[flow] (detect.south) -- (response.north);
+\end{tikzpicture}%
+}
+\caption{Three-VM laboratory topology and victim-side monitoring components.}
+\Description{A gateway, victim, and attacker share the isolated 192.168.56.0/24 VirtualBox network. The victim captures packets on enp0s8 and hosts the ARP and DNS detectors, alert storage, ARP mitigation, and dashboard. The attacker sends controlled ARP spoofing traffic toward the victim.}
+\label{fig:testbed}
+\end{figure}
+
+\subsection{Packet capture and detection rules}
+
+The victim runs the Python entry point \texttt{main.py} with Scapy on \texttt{enp0s8}. The Berkeley Packet Filter expression \texttt{arp or port 53} admits ARP packets and DNS traffic. A packet dispatcher forwards each captured ARP or DNS packet to its corresponding detector. Both detectors use explicit rules rather than a trained machine-learning model.
+
+The ARP detector tracks recent IP-to-MAC observations over a ten-second window and, when provided at startup, compares gateway announcements against the gateway's known MAC address. It accumulates a risk score from three signals: a changed MAC mapping, an unsolicited ARP reply, and one MAC claiming more than three IP addresses within the observation window. A gateway MAC change and a gateway announcement that was not requested receive additional weight. The score is capped at 100; scores of 50 or more produce an alert, and repeated alerts for the same IP/MAC pair are suppressed for five seconds. Table~\ref{tab:arp-scoring} lists the implemented contributions.
+
+\begin{table}[t]
+\caption{ARP detector risk-score contributions.}
+\label{tab:arp-scoring}
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{5.1cm}>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Observed condition} & \textbf{Risk contribution} \\
+\midrule
+An IP address changes from its known or recently observed MAC address & $+50$ \\
+The changed mapping belongs to the configured gateway IP & additional $+30$ \\
+An ARP reply does not match a recent request & $+20$ \\
+The unsolicited reply claims the configured gateway IP & additional $+30$ \\
+One MAC address claims more than three distinct IP addresses in the observation window & $+20$ \\
+Final score & capped at $100$; alert threshold is $50$ \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The DNS detector processes DNS responses that contain resource records. It associates the queried domain with the response data and retains recent answers for three seconds. A second, different answer for the same domain in that interval produces a \texttt{DNS\_SPOOFING} alert with risk 70; duplicate alerts for a domain are suppressed for five seconds. When automatic mitigation is enabled, a high-risk DNS alert triggers two idempotent firewall rules on the victim: inbound UDP and TCP DNS replies (source port 53) on the internal interface are dropped when their Ethernet source MAC differs from the configured trusted gateway/DNS MAC. The victim then flushes the system resolver cache with \texttt{resolvectl flush-caches}. The alert is marked mitigated in SQLite only after both protocol rules are present and the cache flush succeeds; missing configuration or command failures leave it pending. This response assumes legitimate DNS replies arrive directly from the configured gateway at layer 2.
+
+\subsection{Alert handling and ARP mitigation}
+
+Each detector passes alerts to a common handler. The handler writes the alert fields, timestamp, risk score, and mitigation status to the SQLite database. The Flask dashboard reads the same database and refreshes the latest 100 alerts every two seconds.
+
+Automatic mitigation is enabled only when \texttt{MITM\_MITIGACION\_AUTOMATICA=1}. For an \texttt{ARP\_SPOOFING} alert with risk of at least 70, the victim installs a permanent neighbor-table entry mapping the gateway IP to its trusted MAC address, then adds an \texttt{iptables} input-chain rule that drops incoming traffic whose Ethernet source MAC matches the reported attacker. The database marks the alert as mitigated only after both actions complete successfully; missing configuration or command errors leave the alert unmitigated. Figure~\ref{fig:workflow} summarizes the capture-to-response sequence.
+
+\begin{figure}[t]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+  font=\small,
+  process/.style={draw,rounded corners,thick,align=center,fill=blue!7,
+    text width=2.85cm,minimum height=1.05cm,inner sep=6pt},
+  decision/.style={draw,diamond,aspect=2.0,thick,align=center,fill=yellow!15,
+    text width=2.65cm,inner sep=3pt},
+  outcome/.style={draw,rounded corners,thick,align=center,fill=green!9,
+    text width=3.1cm,minimum height=1.05cm,inner sep=6pt},
+  passive/.style={draw,rounded corners,thick,align=center,fill=gray!12,
+    text width=3.1cm,minimum height=1.05cm,inner sep=6pt},
+  flow/.style={-{Latex[length=2.2mm]},thick}
+]
+  % A two-row path keeps the labels readable in the single-column layout.
+  \node[process] (capture) at (0,0) {Packet capture\\Scapy on victim};
+  \node[process,right=1.15cm of capture] (detect) {Detection\\ARP/DNS rules};
+  \node[process,below=1.0cm of detect] (alert) {Alert creation\\type and risk score};
+  \node[process,left=1.15cm of alert] (store) {Persistence and display\\SQLite and dashboard};
+  \draw[flow] (capture) -- (detect);
+  \draw[flow] (detect) -- (alert);
+  \draw[flow] (alert) -- (store);
+
+  \node[decision,below=1.0cm of alert] (eligible)
+    {ARP or DNS alert, risk $\geq 70$, and automatic mode enabled?};
+  \draw[flow] (store.south) |- (eligible.west);
+
+  \node[outcome,below left=0.85cm and 0.65cm of eligible] (mitigate)
+    {ARP: pin/block. DNS: filter replies and flush cache};
+  \node[passive,below right=0.85cm and 0.65cm of eligible] (record)
+    {Keep alert recorded and pending};
+  \draw[flow] (eligible.south west) -- node[above left]{yes} (mitigate.north);
+  \draw[flow] (eligible.south east) -- node[above right]{no: low risk or disabled} (record.north);
+
+  \node[process,below=0.75cm of mitigate] (verified)
+    {If both actions succeed, mark alert mitigated};
+  \draw[flow] (mitigate.south) -- (verified.north);
+\end{tikzpicture}%
+}
+\caption{Implemented packet-processing, alerting, and protocol-specific response workflow.}
+\Description{Captured packets enter the ARP or DNS rule detector. Generated alerts are stored in SQLite and shown on the dashboard. ARP or DNS alerts with risk at least 70 invoke protocol-specific mitigation when automatic mode is enabled. ARP response pins the trusted gateway MAC and blocks the reported source MAC. DNS response drops inbound DNS replies from link-layer sources other than the trusted gateway and flushes the resolver cache. The alert is marked mitigated after all required actions succeed; otherwise it remains pending.}
+\label{fig:workflow}
+\end{figure}
+
+\subsection{Evaluation protocol and measures}
+
+The evaluation protocol defines three conditions, with three repetitions per condition. Before each run, the victim is returned to its baseline network state and the run identifier is recorded. The no-attack control consists of ten minutes of ordinary victim activity and is used to count false-positive alerts. The ARP condition introduces a controlled ARP spoofing event from the Kali VM. The DNS condition introduces the documented DNS spoofing stimulus and measures both detection and the configured response (firewall rule installation and cache flush). The preliminary objectives in Section~1 are assessed against these runs: ARP/DNS alert latency of at most 3 s where applicable, mitigation latency of at most 15 s, no alerts in each benign control, and a DNS alert within the configured three-second contradiction window when conflicting answers are observed. Measurements are entered in the project's results sheet together with the scenario, run number, attack-start time, alert time, mitigation time, detection flag, false-positive flag, CPU use, and memory use. Attack-start and mitigation times are recorded by the observer; alert time is taken from the generated alert. CPU and memory are sampled on the victim with \texttt{top} or \texttt{htop}.
+
+Detection latency is the interval between attack start and alert creation. Mitigation latency is the interval between alert creation and the successful mitigation status. Detection rate is the number of detected attack runs divided by the number of attack runs, multiplied by 100. False positives are alerts generated during the no-attack control. Software timestamps have one-second resolution, so timing results are reported in seconds. Per-run values are retained, and the arithmetic mean is reported for measures with repeated observations. When an Arpwatch baseline is available, it is run on the victim's internal interface under the same ARP condition and its detection time is recorded separately. Table~\ref{tab:metrics} defines the measures used in the protocol.
+
+\begin{table}[t]
+\caption{Evaluation measures and operational definitions.}
+\label{tab:metrics}
+\centering
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.1cm}>{\raggedright\arraybackslash}X}
+\toprule
+\textbf{Measure} & \textbf{Operational definition} \\
+\midrule
+Detection rate & Detected attack runs divided by launched attack runs, multiplied by 100. \\
+False positives & Number of alerts during each ten-minute no-attack control. \\
+Detection latency & Alert timestamp minus attack-start timestamp, in seconds. \\
+Mitigation latency & Successful mitigation timestamp minus alert timestamp, in seconds. \\
+CPU and memory & Sensor CPU utilization and resident memory sampled during each run. \\
+Arpwatch comparison & Optional baseline detection time under the same ARP scenario, if installed and measured. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The protocol describes intended measurements rather than outcome values. Results should be reported only for runs that were actually completed, including any deviation from the three-run plan, and should distinguish the live ARP test from any DNS scenario that could not be verified end to end.

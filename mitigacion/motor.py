@@ -4,7 +4,7 @@ import logging
 import os
 import subprocess
 
-from mitigacion.acciones import mitigar_arp
+from mitigacion.acciones import mitigar_arp, mitigar_dns
 from mitigacion.base_datos import crear_tablas, guardar_alerta, marcar_mitigada
 
 
@@ -24,14 +24,16 @@ def manejar_alerta(alerta):
     )
     if (
         os.getenv("MITM_MITIGACION_AUTOMATICA") == "1"
-        and datos["tipo"] == "ARP_SPOOFING"
         and datos["riesgo"] >= 70
     ):
-        _aplicar_mitigacion(id_registro, datos["mac_atacante"])
+        if datos["tipo"] == "ARP_SPOOFING":
+            _aplicar_mitigacion_arp(id_registro, datos["mac_atacante"])
+        elif datos["tipo"] == "DNS_SPOOFING":
+            _aplicar_mitigacion_dns(id_registro)
     return id_registro
 
 
-def _aplicar_mitigacion(id_registro, mac_atacante):
+def _aplicar_mitigacion_arp(id_registro, mac_atacante):
     try:
         mitigar_arp(
             os.environ["MITM_IP_GATEWAY"],
@@ -48,3 +50,26 @@ def _aplicar_mitigacion(id_registro, mac_atacante):
 
     marcar_mitigada(id_registro)
     logger.info("Mitigación aplicada al registro %s", id_registro)
+
+
+def _aplicar_mitigacion_dns(id_registro):
+    try:
+        mitigar_dns(
+            os.environ["MITM_MAC_GATEWAY"],
+            os.environ["MITM_INTERFAZ"],
+        )
+    except KeyError as error:
+        logger.warning(
+            "Mitigación DNS del registro %s pendiente. Falta configurar %s",
+            id_registro,
+            error.args[0],
+        )
+        return
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        logger.warning(
+            "Mitigación DNS del registro %s incompleta. %s", id_registro, error
+        )
+        return
+
+    marcar_mitigada(id_registro)
+    logger.info("Mitigación DNS aplicada al registro %s", id_registro)

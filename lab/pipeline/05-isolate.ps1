@@ -24,6 +24,7 @@ table inet mitm_isolation {
     chain output {
         type filter hook output priority filter; policy accept;
         oifname "$nic" meta nfproto ipv4 tcp sport 22 ct state established accept
+        oifname "$nic" meta nfproto ipv4 tcp sport 5000 ct state established accept
         oifname "$nic" meta nfproto ipv4 udp sport 68 udp dport 67 accept
         oifname "$nic" counter drop
     }
